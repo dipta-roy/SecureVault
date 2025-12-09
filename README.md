@@ -29,7 +29,7 @@ SecureVault is designed for personal, local-only password management. Its primar
 - [Technical Details](#technical-details)
   - [Application Structure](#application-structure)
   - [Build Process](#build-process)
-- [Contributing](#contributing)
+- [Security and Distribution](#-security-and-distribution)
 - [Notice](#Notice)
 
 ## Features
@@ -210,6 +210,32 @@ Antivirus software may flag SecureVault due to:
   - Requires `password_manager.spec` (PyInstaller configuration).
   - Executable is self-contained; no Python needed on target machines.
   - May trigger antivirus warnings.
+  
+## 📈 Security and Distribution
+
+- **Security Assessment**: [Full Report](https://github.com/dipta-roy/SecureVault/blob/v1.4/security.md) – **Low Risk** (offline, safe I/O).
+- **Distribution**: Use signed builds; Download .cer to verify.
+
+Download Code Verification Certificate: [Dipta Roy - Code Verification Certificate](https://github.com/dipta-roy/dipta-roy.github.io/blob/main/downloads/Code%20Verifying%20Certificates.zip).
+```
+- HOW TO TRUST
+
+1. Unzip the distribution package.
+2. Double-click: Signed_By_Dipta_CodeSigningPublicKey.cer
+3. Click: "Open" -> "Install Certificate..."
+4. Select: "Current User"
+5. Choose: "Place all certificates in the following store"
+6. Browse -> "Trusted People" -> OK -> Next -> Finish
+
+- VERIFY APPLICATION AUTHENTICITY
+
+1. To confirm the application is genuine, open its Properties.
+2. Go to the Digital Signatures tab.
+3. Select "Signed_By_Dipta" from the Embedded Signatures list, then choose Details.
+4. In the General tab, you should see the message "This digital signature is OK." which confirms the app was signed by Dipta using the listed certificates.
+```
+- **VirusTotal Report**: [VirusTotal Report](https://www.virustotal.com/gui/file/43e42484e0f560b9301ac74ba99b998babba64f66bf09f096406818279ea07ed) - May detect as **false positive**, add to Exclusion if necessary.
+ 
 
 ### Notice
 **Important Note** - The application has been tested on windows and must be used at personal risk only and educational purposes only. Not for production use.
