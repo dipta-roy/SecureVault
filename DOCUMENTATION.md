@@ -1,3 +1,4 @@
+@ -1,368 +0,0 @@
 # SecureVault Password Manager: Technical Documentation
 
 ## Table of Contents

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecureVault | Local-Only Password Manager</title>
+    
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="SecureVault is a secure, local-only password manager built in Python with a PyQt5-based GUI. AES-256-GCM encryption with Argon2id key derivation.">
+    <meta name="keywords" content="product security, cybersecurity, password manager, local password manager, AES-256-GCM, Argon2id, SecureVault, Dipta Roy, InfoSec">
+    <meta name="author" content="Dipta Roy">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="google-site-verification" content="V2aWVlDv5P8RGX3Jwh850Y5VYpejlc5atUr3PNJCR8k" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://dipta-roy.github.io/SecureVault/">
+    <meta property="og:title" content="SecureVault | Local-Only Password Manager">
+    <meta property="og:description" content="SecureVault is a secure, local-only password manager with AES-256-GCM encryption.">
+    <meta property="og:image" content="https://dipta-roy.github.io/assets/img/Profile_Image.png">
+    <meta property="og:site_name" content="SecureVault">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@diptaroy">
+    <meta name="twitter:creator" content="@diptaroy">
+    <meta property="twitter:url" content="https://dipta-roy.github.io/SecureVault/">
+    <meta property="twitter:title" content="SecureVault | Local-Only Password Manager">
+    <meta property="twitter:description" content="SecureVault is a secure, local-only password manager with AES-256-GCM encryption.">
+    <meta property="twitter:image" content="https://dipta-roy.github.io/assets/img/Profile_Image.png">
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-2EZ7F16X02"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'G-2EZ7F16X02');
+    </script>
+
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="background">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <nav class="glass-nav">
+        <div class="logo"><i class="fas fa-shield-alt"></i> SecureVault</div>
+        <ul class="nav-links">
+            <li><a href="#features">Features</a></li>
+            <li><a href="#security">Security</a></li>
+            <li><a href="#tech">Tech Specs</a></li>
+            <li><a href="https://github.com/dipta-roy/SecureVault" class="btn-primary" target="_blank">View on GitHub</a></li>
+        </ul>
+    </nav>
+
+    <main>
+        <section class="hero" id="home">
+            <div class="hero-content glass-card fade-in">
+                <h1>Your Data, <span class="gradient-text">Your Device</span>.</h1>
+                <p>A secure, local-only password manager built for true privacy. AES-256-GCM encryption with Argon2id key derivation. No cloud. No tracking. No compromises.</p>
+                <div class="cta-group">
+                    <a href="https://github.com/dipta-roy/SecureVault/releases" class="btn-primary" target="_blank"><i class="fas fa-download"></i> Download MVP</a>
+                    <a href="#features" class="btn-secondary">Explore Features</a>
+                </div>
+            </div>
+            <div class="hero-image glass-card fade-in delay-1">
+                <div class="mockup">
+                    <div class="mockup-header">
+                        <span class="dot red"></span>
+                        <span class="dot yellow"></span>
+                        <span class="dot green"></span>
+                    </div>
+                    <div class="mockup-body">
+                        <div class="password-entry">
+                            <i class="fab fa-github"></i>
+                            <div class="entry-details">
+                                <span class="site">GitHub</span>
+                                <span class="user">dipta-roy</span>
+                            </div>
+                            <div class="asterisks">••••••••••••</div>
+                        </div>
+                        <div class="password-entry">
+                            <i class="fab fa-google"></i>
+                            <div class="entry-details">
+                                <span class="site">Google</span>
+                                <span class="user">user@gmail.com</span>
+                            </div>
+                            <div class="asterisks">••••••••••••</div>
+                        </div>
+                        <button class="mockup-btn"><i class="fas fa-fingerprint"></i> Unlock Vault</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="features" id="features">
+            <h2 class="section-title text-center fade-in">Uncompromising Features</h2>
+            <div class="grid-container">
+                <div class="feature-card glass-card fade-in">
+                    <div class="icon-wrapper"><i class="fas fa-wifi"></i></div>
+                    <h3>100% Offline</h3>
+                    <p>No network calls, no telemetry, no cloud syncing. Your passwords never leave your device.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-1">
+                    <div class="icon-wrapper"><i class="fas fa-lock"></i></div>
+                    <h3>Military-Grade Encryption</h3>
+                    <p>AES-256-GCM encryption coupled with Argon2id key derivation protects against brute-force attacks.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-2">
+                    <div class="icon-wrapper"><i class="fas fa-fingerprint"></i></div>
+                    <h3>Biometric Auth</h3>
+                    <p>Seamlessly unlock your vault using Windows Hello, Touch ID, or fingerprint sensors.</p>
+                </div>
+                <div class="feature-card glass-card fade-in">
+                    <div class="icon-wrapper"><i class="fas fa-file-import"></i></div>
+                    <h3>Easy Imports</h3>
+                    <p>Import directly from Chrome/Edge using DPAPI or from CSVs. Requires explicit user consent.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-1">
+                    <div class="icon-wrapper"><i class="fas fa-key"></i></div>
+                    <h3>Password Generator</h3>
+                    <p>Generate cryptographically secure passwords up to 128 characters using the secrets module.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-2">
+                    <div class="icon-wrapper"><i class="fas fa-clipboard-list"></i></div>
+                    <h3>Audit Logging</h3>
+                    <p>Track all security-relevant actions locally, ensuring full visibility over your vault's access.</p>
+                </div>
+            </div>
+        </section>
+        
+        <section class="security" id="security">
+            <div class="security-content glass-card fade-in">
+                <h2>Engineered for Absolute Privacy</h2>
+                <p>We believe your digital life belongs to you. SecureVault is built from the ground up to keep your sensitive data completely offline, secure, and under your absolute control.</p>
+                <ul class="security-list">
+                    <li><i class="fas fa-check-circle"></i> Constant-time comparisons to prevent timing attacks.</li>
+                    <li><i class="fas fa-check-circle"></i> Strict file permissions (owner-only R/W) and Windows ACLs via pywin32.</li>
+                    <li><i class="fas fa-check-circle"></i> Memory zeroing of sensitive variables upon vault lock (best effort).</li>
+                    <li><i class="fas fa-check-circle"></i> Atomic file saves using `.tmp` files to prevent vault corruption.</li>
+                    <li><i class="fas fa-check-circle"></i> 32-byte cryptographically secure random salts and 12-byte nonces generated via os.urandom().</li>
+                </ul>
+                <a href="https://github.com/dipta-roy/SecureVault/blob/v1.4/security.md" target="_blank" class="btn-primary mt-2">Read Security Assessment</a>
+            </div>
+        </section>
+
+        <section class="tech-deep-dive" id="tech" style="margin-top: 4rem;">
+            <h2 class="section-title text-center fade-in">Technical Deep Dive</h2>
+            <div class="grid-container">
+                <div class="feature-card glass-card fade-in">
+                    <div class="icon-wrapper"><i class="fas fa-sitemap"></i></div>
+                    <h3>Architecture</h3>
+                    <p>Built on Python and PyQt5. Modular design separating UI, cryptography, storage, and biometric auth. Includes system tray support and high DPI scaling.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-1">
+                    <div class="icon-wrapper"><i class="fas fa-database"></i></div>
+                    <h3>Vault Storage</h3>
+                    <p>Data is stored in `~/.securevault/vault.enc` as AES-GCM encrypted JSON. Features atomic saves and strict cross-platform file permissions to prevent unauthorized access.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-2">
+                    <div class="icon-wrapper"><i class="fas fa-shield-virus"></i></div>
+                    <h3>Key Derivation</h3>
+                    <p>Uses Argon2id (time_cost=2, memory_cost=65536) for memory-hardness against GPU attacks, falling back to PBKDF2-HMAC-SHA256 (310,000 iterations) if needed.</p>
+                </div>
+                <div class="feature-card glass-card fade-in">
+                    <div class="icon-wrapper"><i class="fas fa-id-badge"></i></div>
+                    <h3>Biometrics Integration</h3>
+                    <p>Native integration with Windows Hello via dynamic C# (credui.dll) and macOS/Linux systems via keyring. PIN fallback hashed with PBKDF2.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-1">
+                    <div class="icon-wrapper"><i class="fas fa-sync-alt"></i></div>
+                    <h3>Browser & CSV Imports</h3>
+                    <p>Extracts Chrome/Edge passwords via Windows DPAPI (requiring explicit consent). Smart CSV parsing maps headers dynamically to vault entries.</p>
+                </div>
+                <div class="feature-card glass-card fade-in delay-2">
+                    <div class="icon-wrapper"><i class="fas fa-box-open"></i></div>
+                    <h3>Standalone Build</h3>
+                    <p>Packaged securely as a single executable via PyInstaller. Includes robust error handling and logging, designed to run without Python installed on the target machine.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="glass-footer">
+        <p>&copy; 2026 Dipta Roy. Built for educational and personal use.</p>
+        <div class="social-links">
+            <a href="https://github.com/dipta-roy/SecureVault" target="_blank"><i class="fab fa-github"></i></a>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
