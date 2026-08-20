@@ -14,15 +14,24 @@ import json
 import logging
 import hashlib
 import subprocess
+import shutil
 import ctypes
-from typing import Optional, Tuple
+from typing import Optional
 from PyQt5.QtWidgets import QInputDialog, QLineEdit, QMessageBox, QApplication
-from PyQt5.QtCore import Qt, QTimer
 
 from app.utils import _set_windows_file_permissions
 from . import config
 
 logger = logging.getLogger(__name__)
+
+if platform.system() == 'Windows':
+    try:
+        import win32crypt  # type: ignore[import-untyped]
+        WIN32CRYPT_AVAILABLE = True
+    except ImportError:
+        WIN32CRYPT_AVAILABLE = False
+else:
+    WIN32CRYPT_AVAILABLE = False
 
 
 class WindowsHelloHelper:
@@ -34,21 +43,25 @@ class WindowsHelloHelper:
     def _check_biometric_available(self) -> bool:
         """Check if Windows Hello biometric is available."""
         try:
-            # Check using WMI without showing any windows
+            wmic_path = shutil.which("wmic")
+            if not wmic_path:
+                return False
+
             result = subprocess.run(
-                ["wmic", "path", "Win32_Biometric", "get", "DeviceId"],
+                [wmic_path, "path", "Win32_Biometric", "get", "DeviceId"],
                 capture_output=True,
                 text=True,
                 creationflags=subprocess.CREATE_NO_WINDOW
             )
             
             if result.returncode == 0 and "DeviceId" in result.stdout:
-                # Check if output contains actual device IDs
                 lines = result.stdout.strip().split('\n')
                 return len(lines) > 2  # Header + at least one device
             
             return False
             
+        except FileNotFoundError:
+            return False
         except Exception as e:
             logger.debug(f"Error checking biometric: {e}")
             return False
@@ -144,7 +157,7 @@ class Program {
                     try:
                         if os.path.exists(file):
                             os.unlink(file)
-                    except:
+                    except Exception:
                         pass
             
             # If compilation failed, try alternative method
@@ -207,7 +220,7 @@ class BiometricManager:
                     data = json.load(f)
                     self._stored_hash = data.get('auth_hash')
                     self._stored_salt = base64.b64decode(data.get('auth_salt', ''))
-            except:
+            except Exception:
                 pass
     def _save_auth_hash(self, password: str):
         """Save authentication hash and salt for PIN unlock."""
@@ -252,7 +265,7 @@ class BiometricManager:
             app = QApplication.instance()
             parent = None
             
-            if app:
+            if isinstance(app, QApplication):
                 for widget in app.topLevelWidgets():
                     if widget.isVisible() and widget.isActiveWindow():
                         parent = widget
@@ -354,7 +367,7 @@ class BiometricManager:
             app = QApplication.instance()
             parent = None
             
-            if app:
+            if isinstance(app, QApplication):
                 for widget in app.topLevelWidgets():
                     if widget.isVisible() and widget.isActiveWindow():
                         parent = widget
@@ -391,7 +404,7 @@ class BiometricManager:
         app = QApplication.instance()
         parent = None
 
-        if app:
+        if isinstance(app, QApplication):
             for widget in app.topLevelWidgets():
                 if widget.isVisible() and widget.isActiveWindow():
                     parent = widget
@@ -422,7 +435,7 @@ class BiometricManager:
         return False
 
     def store_secret(self, key: str, secret: str) -> bool:
-        """Store a secret protected by authentication."""
+        """Store a secret protected by authentication (using DPAPI encryption on Windows)."""
         config_dir = os.path.join(os.path.expanduser("~"), config.CONFIG_DIR_NAME)
         secrets_file = os.path.join(config_dir, config.BIOMETRIC_SECRETS_FILE)
         
@@ -432,25 +445,25 @@ class BiometricManager:
                 try:
                     with open(secrets_file, 'r') as f:
                         data = json.load(f)
-                except:
+                except Exception:
                     data = {}
             
-            data[key] = base64.b64encode(secret.encode()).decode()
+            if WIN32CRYPT_AVAILABLE:
+                encrypted_bytes = win32crypt.CryptProtectData(secret.encode('utf-8'), "SecureVault Biometric Secret", None, None, None, 0)
+                data[key] = "DPAPI:" + base64.b64encode(encrypted_bytes).decode('utf-8')
+            else:
+                data[key] = "RAW:" + base64.b64encode(secret.encode('utf-8')).decode('utf-8')
             
             with open(secrets_file, 'w') as f:
                 json.dump(data, f)
             
             if platform.system() == 'Windows':
                 if not _set_windows_file_permissions(secrets_file):
-                    QMessageBox.warning(
-                        None,
-                        "Permission Error",
-                        "Failed to set secure file permissions for biometric secrets. Please try running the application as an administrator to ensure proper security."
-                    )
+                    logger.warning(f"Failed to set secure file permissions for biometric secrets: {secrets_file}")
             else:
                 os.chmod(secrets_file, 0o600)
             
-            logger.info(f"Secret stored: {key}")
+            logger.info(f"Secret stored securely: {key}")
             return True
             
         except Exception as e:
@@ -458,9 +471,9 @@ class BiometricManager:
             return False
     
     def retrieve_secret(self, key: str) -> Optional[str]:
-        """Retrieve a secret protected by authentication."""
+        """Retrieve a secret protected by authentication, supporting legacy formats."""
         config_dir = os.path.join(os.path.expanduser("~"), config.CONFIG_DIR_NAME)
-        secrets_file = os.path.join(config_dir, "biometric.json")
+        secrets_file = os.path.join(config_dir, config.BIOMETRIC_SECRETS_FILE)
         
         if not os.path.exists(secrets_file):
             return None
@@ -469,8 +482,29 @@ class BiometricManager:
             with open(secrets_file, 'r') as f:
                 data = json.load(f)
             
-            if key in data:
-                return base64.b64decode(data[key]).decode()
+            if key not in data:
+                return None
+
+            val = data[key]
+            if val.startswith("DPAPI:"):
+                if WIN32CRYPT_AVAILABLE:
+                    enc_data = base64.b64decode(val[6:])
+                    _, decrypted_bytes = win32crypt.CryptUnprotectData(enc_data, None, None, None, 0)
+                    return decrypted_bytes.decode('utf-8')
+                else:
+                    logger.error("DPAPI secret stored but win32crypt unavailable")
+                    return None
+            elif val.startswith("RAW:"):
+                return base64.b64decode(val[4:]).decode('utf-8')
+            else:
+                # Legacy unencrypted Base64 secret - decode & auto-upgrade to DPAPI
+                try:
+                    decoded = base64.b64decode(val).decode('utf-8')
+                    # Migrate legacy format to new encrypted format
+                    self.store_secret(key, decoded)
+                    return decoded
+                except Exception:
+                    return None
                 
         except Exception as e:
             logger.error(f"Error retrieving secret: {e}")

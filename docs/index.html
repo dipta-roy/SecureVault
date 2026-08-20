@@ -16,7 +16,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://dipta-roy.github.io/SecureVault/">
     <meta property="og:title" content="SecureVault | Local-Only Password Manager">
-    <meta property="og:description" content="SecureVault is a secure, local-only password manager with AES-256-GCM encryption.">
+    <meta property="og:description" content="SecureVault is a secure, local-only password manager with AES-256-GCM encryption and Argon2id key derivation.">
     <meta property="og:image" content="https://dipta-roy.github.io/assets/img/Profile_Image.png">
     <meta property="og:site_name" content="SecureVault">
 
@@ -26,7 +26,7 @@
     <meta name="twitter:creator" content="@diptaroy">
     <meta property="twitter:url" content="https://dipta-roy.github.io/SecureVault/">
     <meta property="twitter:title" content="SecureVault | Local-Only Password Manager">
-    <meta property="twitter:description" content="SecureVault is a secure, local-only password manager with AES-256-GCM encryption.">
+    <meta property="twitter:description" content="SecureVault is a secure, local-only password manager with AES-256-GCM encryption and Argon2id key derivation.">
     <meta property="twitter:image" content="https://dipta-roy.github.io/assets/img/Profile_Image.png">
 
     <!-- Google tag (gtag.js) -->
@@ -52,145 +52,309 @@
     <nav class="glass-nav">
         <div class="logo"><i class="fas fa-shield-alt"></i> SecureVault</div>
         <ul class="nav-links">
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#interactive-tools">Live Tools</a></li>
             <li><a href="#features">Features</a></li>
             <li><a href="#security">Security</a></li>
             <li><a href="#tech">Tech Specs</a></li>
+            <li><a href="#faq">FAQ</a></li>
             <li><a href="https://github.com/dipta-roy/SecureVault" class="btn-primary" target="_blank">View on GitHub</a></li>
         </ul>
     </nav>
 
     <main>
+        <!-- Hero Section -->
         <section class="hero" id="home">
             <div class="hero-content glass-card fade-in">
                 <h1>Your Data, <span class="gradient-text">Your Device</span>.</h1>
                 <p>A secure, local-only password manager built for true privacy. AES-256-GCM encryption with Argon2id key derivation. No cloud. No tracking. No compromises.</p>
                 <div class="cta-group">
-                    <a href="https://github.com/dipta-roy/SecureVault/releases" class="btn-primary" target="_blank"><i class="fas fa-download"></i> Download MVP</a>
-                    <a href="#features" class="btn-secondary">Explore Features</a>
+                    <a href="https://github.com/dipta-roy/SecureVault/releases" class="btn-primary" target="_blank"><i class="fas fa-download"></i> Download Latest Release</a>
+                    <a href="#interactive-tools" class="btn-secondary"><i class="fas fa-magic"></i> Try Generator Demo</a>
                 </div>
             </div>
             <div class="hero-image glass-card fade-in delay-1">
-                <div class="mockup">
-                    <div class="mockup-header">
+                <div class="mockup-frame">
+                    <div class="window-header">
                         <span class="dot red"></span>
                         <span class="dot yellow"></span>
                         <span class="dot green"></span>
+                        <span class="window-title">SecureVault</span>
                     </div>
-                    <div class="mockup-body">
-                        <div class="password-entry">
-                            <i class="fab fa-github"></i>
-                            <div class="entry-details">
-                                <span class="site">GitHub</span>
-                                <span class="user">dipta-roy</span>
-                            </div>
-                            <div class="asterisks">••••••••••••</div>
-                        </div>
-                        <div class="password-entry">
-                            <i class="fab fa-google"></i>
-                            <div class="entry-details">
-                                <span class="site">Google</span>
-                                <span class="user">user@gmail.com</span>
-                            </div>
-                            <div class="asterisks">••••••••••••</div>
-                        </div>
-                        <button class="mockup-btn"><i class="fas fa-fingerprint"></i> Unlock Vault</button>
+                    <div class="img-wrapper zoomable">
+                        <img src="screenshots/vault.png" alt="SecureVault Dashboard Screenshot" id="heroMockupImg">
                     </div>
                 </div>
             </div>
         </section>
 
+        <!-- Screenshots Gallery Section -->
+        <section class="screenshots-section" id="screenshots">
+            <h2 class="section-title text-center fade-in">Interface & Screenshots</h2>
+            <p class="section-subtitle text-center fade-in delay-1">Explore SecureVault's clean, modern interface designed for effortless local password management. Click any image to view in full size.</p>
+            
+            <div class="screenshots-grid">
+                <!-- Main Vault Dashboard -->
+                <div class="screenshot-card glass-card fade-in">
+                    <div class="window-header">
+                        <span class="dot red"></span>
+                        <span class="dot yellow"></span>
+                        <span class="dot green"></span>
+                        <span class="window-title">Main Vault Dashboard</span>
+                    </div>
+                    <div class="img-wrapper zoomable">
+                        <img src="screenshots/vault.png" alt="SecureVault Main Vault Dashboard" loading="lazy">
+                    </div>
+                    <div class="card-caption">
+                        <h3>Main Vault Dashboard</h3>
+                        <p>Streamlined table view with category filtering, instant search, dynamic column auto-resizing, and quick-copy action buttons.</p>
+                    </div>
+                </div>
+
+                <!-- Welcome Launcher -->
+                <div class="screenshot-card glass-card fade-in delay-1">
+                    <div class="window-header">
+                        <span class="dot red"></span>
+                        <span class="dot yellow"></span>
+                        <span class="dot green"></span>
+                        <span class="window-title">Vault Launcher</span>
+                    </div>
+                    <div class="img-wrapper zoomable">
+                        <img src="screenshots/welcome.png" alt="SecureVault Welcome Screen" loading="lazy">
+                    </div>
+                    <div class="card-caption">
+                        <h3>Welcome & Vault Launcher</h3>
+                        <p>Create new encrypted `.enc` vault files or launch recent local vaults with one click.</p>
+                    </div>
+                </div>
+
+                <!-- Master Password Login -->
+                <div class="screenshot-card glass-card fade-in delay-2">
+                    <div class="window-header">
+                        <span class="dot red"></span>
+                        <span class="dot yellow"></span>
+                        <span class="dot green"></span>
+                        <span class="window-title">Master Password Login</span>
+                    </div>
+                    <div class="img-wrapper zoomable">
+                        <img src="screenshots/login.png" alt="SecureVault Master Password Login" loading="lazy">
+                    </div>
+                    <div class="card-caption">
+                        <h3>Master Password & Biometrics</h3>
+                        <p>Argon2id key derivation, real-time password strength evaluation, and optional Windows Hello / DPAPI biometric unlock.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Live Interactive Security Suite -->
+        <section class="interactive-tools-section" id="interactive-tools" style="margin-top: 6rem;">
+            <h2 class="section-title text-center fade-in">Interactive Security Playground</h2>
+            <p class="section-subtitle text-center fade-in delay-1">Experience SecureVault's client-side cryptographic utilities directly in your browser.</p>
+
+            <div class="tools-grid">
+                <!-- Interactive Password Generator -->
+                <div class="tool-card glass-card fade-in">
+                    <div class="tool-header">
+                        <div class="icon-wrapper"><i class="fas fa-key"></i></div>
+                        <div>
+                            <h3>Cryptographic Password Generator</h3>
+                            <p class="tool-desc">Generate secure passwords using client-side Web Crypto API.</p>
+                        </div>
+                    </div>
+                    <div class="generator-display">
+                        <input type="text" id="generatedPassword" readonly placeholder="Click Generate Password..." value="">
+                        <button id="copyPasswordBtn" class="btn-secondary" title="Copy to Clipboard"><i class="fas fa-copy"></i></button>
+                    </div>
+                    <div class="generator-controls">
+                        <div class="slider-group">
+                            <label for="passLength">Length: <span id="passLengthVal">18</span> chars</label>
+                            <input type="range" id="passLength" min="8" max="64" value="18">
+                        </div>
+                        <div class="checkbox-group">
+                            <label><input type="checkbox" id="chkUppercase" checked> A-Z</label>
+                            <label><input type="checkbox" id="chkLowercase" checked> a-z</label>
+                            <label><input type="checkbox" id="chkNumbers" checked> 0-9</label>
+                            <label><input type="checkbox" id="chkSymbols" checked> !@#$</label>
+                        </div>
+                    </div>
+                    <button id="generateBtn" class="btn-primary w-full mt-2"><i class="fas fa-sync-alt"></i> Generate Password</button>
+                </div>
+
+                <!-- Live Entropy & Strength Checker -->
+                <div class="tool-card glass-card fade-in delay-1">
+                    <div class="tool-header">
+                        <div class="icon-wrapper"><i class="fas fa-shield-cat"></i></div>
+                        <div>
+                            <h3>Real-time Entropy Evaluator</h3>
+                            <p class="tool-desc">Test how SecureVault calculates password entropy bits offline.</p>
+                        </div>
+                    </div>
+                    <div class="evaluator-input">
+                        <input type="password" id="testPassword" placeholder="Type a sample password..." autocomplete="off">
+                        <button id="togglePassVisibility" class="btn-secondary"><i class="fas fa-eye"></i></button>
+                    </div>
+                    <div class="strength-meter-container">
+                        <div class="strength-bar-wrapper">
+                            <div id="strengthBar" class="strength-bar" style="width: 0%;"></div>
+                        </div>
+                        <div class="strength-metrics">
+                            <span id="strengthLabel">Strength: <strong>Empty</strong></span>
+                            <span id="entropyBits">0.0 bits entropy</span>
+                        </div>
+                    </div>
+                    <div id="securityTips" class="security-tips">
+                        <i class="fas fa-info-circle"></i> Type a password to see instant entropy and vulnerability analysis.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Features Section -->
         <section class="features" id="features">
             <h2 class="section-title text-center fade-in">Uncompromising Features</h2>
             <div class="grid-container">
                 <div class="feature-card glass-card fade-in">
                     <div class="icon-wrapper"><i class="fas fa-wifi"></i></div>
                     <h3>100% Offline</h3>
-                    <p>No network calls, no telemetry, no cloud syncing. Your passwords never leave your device.</p>
+                    <p>No network calls, no telemetry, no cloud syncing. Your encrypted passwords never leave your device.</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-1">
                     <div class="icon-wrapper"><i class="fas fa-lock"></i></div>
                     <h3>Military-Grade Encryption</h3>
-                    <p>AES-256-GCM encryption coupled with Argon2id key derivation protects against brute-force attacks.</p>
+                    <p>AES-256-GCM authenticated encryption paired with Argon2id key derivation protects against brute-force attacks.</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-2">
                     <div class="icon-wrapper"><i class="fas fa-fingerprint"></i></div>
-                    <h3>Biometric Auth</h3>
-                    <p>Seamlessly unlock your vault using Windows Hello, Touch ID, or fingerprint sensors.</p>
+                    <h3>DPAPI Biometric Auth</h3>
+                    <p>Unlock using Windows Hello or PIN. Secrets are encrypted on disk via Windows DPAPI.</p>
                 </div>
                 <div class="feature-card glass-card fade-in">
-                    <div class="icon-wrapper"><i class="fas fa-file-import"></i></div>
-                    <h3>Easy Imports</h3>
-                    <p>Import directly from Chrome/Edge using DPAPI or from CSVs. Requires explicit user consent.</p>
+                    <div class="icon-wrapper"><i class="fas fa-tags"></i></div>
+                    <h3>Custom Categories & Filter Pills</h3>
+                    <p>Organize credentials with custom category pills, dynamic category management, and single-click filtering.</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-1">
-                    <div class="icon-wrapper"><i class="fas fa-key"></i></div>
-                    <h3>Password Generator</h3>
-                    <p>Generate cryptographically secure passwords up to 128 characters using the secrets module.</p>
+                    <div class="icon-wrapper"><i class="fas fa-chart-bar"></i></div>
+                    <h3>Entropy Meter & Audit</h3>
+                    <p>Real-time entropy password strength evaluation, weak/reused password auditing, and historical modification tracking.</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-2">
-                    <div class="icon-wrapper"><i class="fas fa-clipboard-list"></i></div>
-                    <h3>Audit Logging</h3>
-                    <p>Track all security-relevant actions locally, ensuring full visibility over your vault's access.</p>
+                    <div class="icon-wrapper"><i class="fas fa-file-import"></i></div>
+                    <h3>Browser & CSV/JSON Imports</h3>
+                    <p>Extract Chrome/Edge passwords safely or import/export via Bitwarden-compatible CSV and JSON files.</p>
                 </div>
             </div>
         </section>
         
+        <!-- Security Section -->
         <section class="security" id="security">
             <div class="security-content glass-card fade-in">
                 <h2>Engineered for Absolute Privacy</h2>
                 <p>We believe your digital life belongs to you. SecureVault is built from the ground up to keep your sensitive data completely offline, secure, and under your absolute control.</p>
                 <ul class="security-list">
-                    <li><i class="fas fa-check-circle"></i> Constant-time comparisons to prevent timing attacks.</li>
+                    <li><i class="fas fa-check-circle"></i> Constant-time comparisons (`hmac.compare_digest`) to prevent timing attacks.</li>
                     <li><i class="fas fa-check-circle"></i> Strict file permissions (owner-only R/W) and Windows ACLs via pywin32.</li>
-                    <li><i class="fas fa-check-circle"></i> Memory zeroing of sensitive variables upon vault lock (best effort).</li>
+                    <li><i class="fas fa-check-circle"></i> Memory zeroing of sensitive variables upon vault lock.</li>
                     <li><i class="fas fa-check-circle"></i> Atomic file saves using `.tmp` files to prevent vault corruption.</li>
-                    <li><i class="fas fa-check-circle"></i> 32-byte cryptographically secure random salts and 12-byte nonces generated via os.urandom().</li>
+                    <li><i class="fas fa-check-circle"></i> 32-byte random salts and 12-byte nonces generated via cryptographic RNG (`os.urandom()`).</li>
                 </ul>
-                <a href="https://github.com/dipta-roy/SecureVault/blob/v1.4/security.md" target="_blank" class="btn-primary mt-2">Read Security Assessment</a>
+                <a href="https://github.com/dipta-roy/SecureVault/blob/main/security.md" target="_blank" class="btn-primary mt-2"><i class="fas fa-shield-halved"></i> Read Security Assessment</a>
             </div>
         </section>
 
-        <section class="tech-deep-dive" id="tech" style="margin-top: 4rem;">
-            <h2 class="section-title text-center fade-in">Technical Deep Dive</h2>
+        <!-- Technical Deep Dive Section -->
+        <section class="tech-deep-dive" id="tech" style="margin-top: 6rem;">
+            <h2 class="section-title text-center fade-in">Technical Specifications</h2>
             <div class="grid-container">
                 <div class="feature-card glass-card fade-in">
                     <div class="icon-wrapper"><i class="fas fa-sitemap"></i></div>
-                    <h3>Architecture</h3>
-                    <p>Built on Python and PyQt5. Modular design separating UI, cryptography, storage, and biometric auth. Includes system tray support and high DPI scaling.</p>
+                    <h3>Modular Architecture</h3>
+                    <p>Built on Python 3.10+ and PyQt5. Modular package architecture separating UI, cryptography, storage, widgets, and biometric auth.</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-1">
                     <div class="icon-wrapper"><i class="fas fa-database"></i></div>
                     <h3>Vault Storage</h3>
-                    <p>Data is stored in `~/.securevault/vault.enc` as AES-GCM encrypted JSON. Features atomic saves and strict cross-platform file permissions to prevent unauthorized access.</p>
+                    <p>Data is stored in `~/.securevault/vault.enc` as AES-GCM encrypted JSON with entry categories and password history support.</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-2">
                     <div class="icon-wrapper"><i class="fas fa-shield-virus"></i></div>
                     <h3>Key Derivation</h3>
-                    <p>Uses Argon2id (time_cost=2, memory_cost=65536) for memory-hardness against GPU attacks, falling back to PBKDF2-HMAC-SHA256 (310,000 iterations) if needed.</p>
+                    <p>Uses Argon2id (time_cost=2, memory_cost=65536) for memory-hardness, falling back to PBKDF2-HMAC-SHA256 (310,000 iterations) if needed.</p>
                 </div>
                 <div class="feature-card glass-card fade-in">
                     <div class="icon-wrapper"><i class="fas fa-id-badge"></i></div>
-                    <h3>Biometrics Integration</h3>
-                    <p>Native integration with Windows Hello via dynamic C# (credui.dll) and macOS/Linux systems via keyring. PIN fallback hashed with PBKDF2.</p>
+                    <h3>DPAPI Biometric Protection</h3>
+                    <p>Windows Hello biometric integration protecting derived keys in `biometric.json` via Windows DPAPI (`win32crypt`).</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-1">
                     <div class="icon-wrapper"><i class="fas fa-sync-alt"></i></div>
-                    <h3>Browser & CSV Imports</h3>
-                    <p>Extracts Chrome/Edge passwords via Windows DPAPI (requiring explicit consent). Smart CSV parsing maps headers dynamically to vault entries.</p>
+                    <h3>Browser & CSV/JSON Adapters</h3>
+                    <p>Extracts Chromium/Edge passwords via DPAPI. Supports Bitwarden CSV and JSON imports and exports.</p>
                 </div>
                 <div class="feature-card glass-card fade-in delay-2">
                     <div class="icon-wrapper"><i class="fas fa-box-open"></i></div>
-                    <h3>Standalone Build</h3>
-                    <p>Packaged securely as a single executable via PyInstaller. Includes robust error handling and logging, designed to run without Python installed on the target machine.</p>
+                    <h3>Standalone Executable</h3>
+                    <p>Packaged as a standalone executable via PyInstaller (`password_manager.spec`) with full automated test suite coverage (`run_tests.bat`).</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- FAQ Accordion Section -->
+        <section class="faq-section" id="faq" style="margin-top: 6rem;">
+            <h2 class="section-title text-center fade-in">Frequently Asked Questions</h2>
+            <div class="faq-container glass-card fade-in">
+                <div class="faq-item">
+                    <button class="faq-question">
+                        <span>Is SecureVault really 100% offline?</span>
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    <div class="faq-answer">
+                        <p>Yes, completely. SecureVault contains zero networking code, no analytics SDKs, and no telemetry calls. Your database file (`.enc`) is saved strictly on your local disk.</p>
+                    </div>
+                </div>
+                <div class="faq-item">
+                    <button class="faq-question">
+                        <span>What happens if I forget my Master Password?</span>
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    <div class="faq-answer">
+                        <p>Because SecureVault uses zero-knowledge AES-256-GCM encryption, your master password is never stored anywhere. If you forget your master password and have not enabled Windows Hello / DPAPI biometric unlock, your data cannot be recovered.</p>
+                    </div>
+                </div>
+                <div class="faq-item">
+                    <button class="faq-question">
+                        <span>How does Windows Hello / Biometric unlock work?</span>
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    <div class="faq-answer">
+                        <p>When biometric unlock is enabled, SecureVault uses Windows Data Protection API (DPAPI) to encrypt a vault-specific key tied to your Windows user account credentials and Windows Hello PIN/fingerprint hardware.</p>
+                    </div>
+                </div>
+                <div class="faq-item">
+                    <button class="faq-question">
+                        <span>Can I import my existing passwords from Chrome or Bitwarden?</span>
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    <div class="faq-answer">
+                        <p>Yes! SecureVault includes direct Chromium browser import (reading local encrypted Chrome/Edge profiles) as well as Bitwarden CSV and JSON importers.</p>
+                    </div>
                 </div>
             </div>
         </section>
     </main>
 
+    <!-- Image Lightbox Modal -->
+    <div id="imageLightbox" class="lightbox-modal">
+        <span class="lightbox-close">&times;</span>
+        <img class="lightbox-content" id="lightboxImg" alt="Expanded Screenshot View">
+        <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+
     <footer class="glass-footer">
         <p>&copy; 2026 Dipta Roy. Built for educational and personal use.</p>
         <div class="social-links">
-            <a href="https://github.com/dipta-roy/SecureVault" target="_blank"><i class="fab fa-github"></i></a>
+            <a href="https://github.com/dipta-roy/SecureVault" target="_blank" title="GitHub Repository"><i class="fab fa-github"></i></a>
         </div>
     </footer>
 

@@ -10,22 +10,20 @@ fetching browser passwords.
 """
 
 import os
-import sys
 import uuid
 import secrets
 import string
 import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List
 from PyQt5.QtWidgets import (
     QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem,
     QMessageBox, QFileDialog, QGroupBox, QCheckBox, QSpinBox, QTextEdit,
-    QDialogButtonBox, QHeaderView, QMenu, QAction, QProgressDialog,
-    QComboBox, QTabWidget, QFormLayout, QApplication, QInputDialog,
-    QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator, QProgressBar
+    QDialogButtonBox, QHeaderView, QMenu, QAction, QComboBox, QTabWidget, QFormLayout, QApplication, QInputDialog,
+    QProgressBar
 )
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QThread
-from PyQt5.QtGui import QIcon, QClipboard, QFont, QPixmap
+from PyQt5.QtGui import QFont, QPixmap
 
 from .storage import StorageManager, PasswordEntry
 from .browser_import import BrowserImporter
@@ -1115,8 +1113,7 @@ class MainWindow(QMainWindow):
         
         if switch_vault and new_vault_path:
             # Switch to new vault
-            from .main import PasswordManagerApp
-            app = QApplication.instance()
+            QApplication.instance()
             
             # Update storage path
             self.storage = StorageManager(new_vault_path)
@@ -1232,7 +1229,7 @@ class MainWindow(QMainWindow):
             try:
                 date = datetime.datetime.fromisoformat(entry.date_added)
                 date_str = date.strftime("%Y-%m-%d %H:%M")
-            except:
+            except Exception:
                 date_str = entry.date_added
         else:
             date_str = ""
@@ -1884,7 +1881,6 @@ class SettingsDialog(QDialog):
                 shutil.move(self.storage.filepath, new_location)
                 
                 # Update storage path
-                old_location = self.storage.filepath
                 self.storage.filepath = new_location
                 self.storage.update_vault_id() # Update biometric key ID
 

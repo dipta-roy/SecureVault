@@ -11,22 +11,21 @@ import json
 import struct
 import datetime
 from typing import List, Dict, Optional, Any
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 import threading
 import stat
 import platform
 import hashlib
-import hmac
 import base64
 import logging
 import shutil
-
-logger = logging.getLogger(__name__)
-
+from cryptography.exceptions import InvalidTag
 from app.crypto import CryptoManager
 from app.biometric import BiometricManager
 from app.utils import _set_windows_file_permissions
 from . import config
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -38,8 +37,11 @@ class PasswordEntry:
     password: str
     url: str = ""
     notes: str = ""
+    category: str = "General"
     date_added: str = ""
     date_modified: str = ""
+    password_history: List[Dict[str, str]] = field(default_factory=list)
+    custom_fields: Dict[str, str] = field(default_factory=dict)
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -47,8 +49,20 @@ class PasswordEntry:
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PasswordEntry':
-        """Create from dictionary."""
-        return cls(**data)
+        """Create from dictionary with fallback defaults for backward compatibility."""
+        return cls(
+            id=data.get('id', ''),
+            site=data.get('site', ''),
+            username=data.get('username', ''),
+            password=data.get('password', ''),
+            url=data.get('url', ''),
+            notes=data.get('notes', ''),
+            category=data.get('category', 'General'),
+            date_added=data.get('date_added', ''),
+            date_modified=data.get('date_modified', ''),
+            password_history=data.get('password_history', []),
+            custom_fields=data.get('custom_fields', {})
+        )
 
 class StorageManager:
 
@@ -112,7 +126,7 @@ class StorageManager:
                 with open(self.filepath, 'rb') as f:
                     magic = f.read(4)
                     if magic != self.MAGIC_BYTES:
-                        logger.warning(f"Unlock: Magic bytes mismatch. Expected {self.MAGIC_BYTES}, got {magic}")
+                        logger.warning(f"Unlock: Magic bytes mismatch. Expected {self.MAGIC_BYTES!r}, got {magic!r}")
                         return False
                     
                     version = struct.unpack('<I', f.read(4))[0]
@@ -146,6 +160,12 @@ class StorageManager:
                 
                 return True
                 
+            except InvalidTag:
+                logger.warning("Unlock: Incorrect master password provided (authentication tag verification failed)")
+                self._key = None
+                self._salt = None
+                self._entries = []
+                return False
             except Exception as e:
                 logger.error(f"Unlock: Error during unlock process: {e}", exc_info=True)
                 self._key = None
@@ -179,7 +199,7 @@ class StorageManager:
                 with open(self.filepath, 'rb') as f:
                     magic = f.read(4)
                     if magic != self.MAGIC_BYTES:
-                        logger.warning(f"Unlock with biometric: Magic bytes mismatch. Expected {self.MAGIC_BYTES}, got {magic}")
+                        logger.warning(f"Unlock with biometric: Magic bytes mismatch. Expected {self.MAGIC_BYTES!r}, got {magic!r}")
                         return False
                     
                     version = struct.unpack('<I', f.read(4))[0]
@@ -210,6 +230,12 @@ class StorageManager:
                 
                 return True
                 
+            except InvalidTag:
+                logger.warning("Unlock with biometric failed: Authentication tag verification failed (key mismatch)")
+                self._key = None
+                self._salt = None
+                self._entries = []
+                return False
             except Exception as e:
                 logger.error(f"Unlock with biometric: Error during unlock process: {e}", exc_info=True)
                 self._key = None
@@ -236,6 +262,9 @@ class StorageManager:
                 return False
 
         # Store the derived key securely, base64 encoded
+
+        if not self._key:
+            return False
 
         key_b64 = base64.b64encode(self._key).decode('utf-8')
         return self.biometric.store_secret(self._biometric_key_id, key_b64)
@@ -266,7 +295,7 @@ class StorageManager:
 
         with self._lock:
             if self._key:
-                self.crypto.clear_bytes(bytearray(self._key))
+                self.crypto.clear_bytes(bytes(self._key))
             self._key = None
             self._entries = []
 
@@ -283,7 +312,8 @@ class StorageManager:
 
     def update_entry(self, entry_id: str, updated_entry: PasswordEntry) -> bool:
         """
-        Update an existing entry."""
+        Update an existing entry, automatically recording password changes in history.
+        """
         with self._lock:
             if not self.is_unlocked():
                 raise RuntimeError("Vault is locked")
@@ -292,6 +322,15 @@ class StorageManager:
                     updated_entry.id = entry_id
                     updated_entry.date_added = entry.date_added
                     updated_entry.date_modified = datetime.datetime.now().isoformat()
+                    # Preserve and update password history if password changed
+                    history = list(entry.password_history) if entry.password_history else []
+                    if entry.password and entry.password != updated_entry.password:
+                        history.append({
+                            'password': entry.password,
+                            'date': entry.date_modified or entry.date_added or datetime.datetime.now().isoformat()
+                        })
+                    if not updated_entry.password_history:
+                        updated_entry.password_history = history
                     self._entries[i] = updated_entry
                     self._save()
                     return True
@@ -343,6 +382,26 @@ class StorageManager:
                 return True
             return False
 
+    def bulk_update_category(self, entry_ids: List[str], new_category: str) -> int:
+        """
+        Update category for multiple entries by their IDs.
+        Returns the number of updated entries.
+        """
+        with self._lock:
+            if not self.is_unlocked():
+                raise RuntimeError("Vault is locked")
+            ids_set = set(entry_ids)
+            updated_count = 0
+            now = datetime.datetime.now().isoformat()
+            for entry in self._entries:
+                if entry.id in ids_set:
+                    entry.category = new_category
+                    entry.date_modified = now
+                    updated_count += 1
+            if updated_count > 0:
+                self._save()
+            return updated_count
+
     def change_master_password(self, old_password: str, new_password: str) -> bool:
         """
         Change the master password."""
@@ -372,6 +431,9 @@ class StorageManager:
                 'last_modified': datetime.datetime.now().isoformat()
             }
         }
+
+        if not self._key or not self._salt:
+            raise RuntimeError("Vault is locked or salt is missing.")
 
         plaintext = json.dumps(data, indent=2).encode('utf-8')
 

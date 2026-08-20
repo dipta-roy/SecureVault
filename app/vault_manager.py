@@ -1,5 +1,5 @@
 import os
-from typing import List, Optional
+from typing import List
 from . import config
 
 def get_recent_vault_paths() -> List[str]:

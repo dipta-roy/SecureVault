@@ -9,6 +9,7 @@ to extract passwords from devices you do not own.
 
 import os
 import csv
+import logging
 import json
 import platform
 import sqlite3
@@ -16,48 +17,50 @@ import shutil
 import tempfile
 import uuid
 import base64
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Sequence
 from pathlib import Path
 import subprocess
 
 from app.storage import PasswordEntry
 from . import config
 
-# Platform-specific imports
-if platform.system() == "Windows":
-    try:
+try:
+    if platform.system() == "Windows":
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
         from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-        import win32crypt
+        import win32crypt  # type: ignore[import-untyped]
         WIN32_AVAILABLE = True
-    except ImportError:
-        WIN32_AVAILABLE = False
-elif platform.system() == "Darwin":  # macOS
-    try:
+    elif platform.system() == "Darwin":  # macOS
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
         from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
         import keyring
         MAC_AVAILABLE = True
-    except ImportError:
-        MAC_AVAILABLE = False
-elif platform.system() == "Linux":
-    try:
+    elif platform.system() == "Linux":
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
         from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
         import keyring
         LINUX_AVAILABLE = True
-    except ImportError:
+    else:
+        keyring = None  # type: ignore[assignment]
+        MAC_AVAILABLE = False
         LINUX_AVAILABLE = False
-else:
-    keyring = None
+except ImportError:
+    WIN32_AVAILABLE = False
     MAC_AVAILABLE = False
     LINUX_AVAILABLE = False
+
+logger = logging.getLogger(__name__)
+
+
+class AppBoundEncryptionError(Exception):
+    """Raised when App-Bound Encryption (v20) is detected on Chromium 127+."""
+    pass
 
 
 class BrowserImporter:
@@ -104,9 +107,69 @@ class BrowserImporter:
         else:
             return None
 
+    def _copy_locked_file(self, src_path: str, dst_path: str):
+        """Copy a file even if locked by a running browser process."""
+        try:
+            shutil.copy2(src_path, dst_path)
+            return
+        except (PermissionError, OSError):
+            pass
+
+        if self.system == "Windows" and WIN32_AVAILABLE:
+            import win32file  # type: ignore[import-untyped]
+            import win32con  # type: ignore[import-untyped]
+            try:
+                handle = win32file.CreateFile(
+                    src_path,
+                    win32con.GENERIC_READ,
+                    win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
+                    None,
+                    win32con.OPEN_EXISTING,
+                    win32con.FILE_ATTRIBUTE_NORMAL,
+                    None
+                )
+                try:
+                    file_size = win32file.GetFileSize(handle)
+                    err_code, data = win32file.ReadFile(handle, file_size)
+                    with open(dst_path, "wb") as f_out:
+                        f_out.write(data)
+                    return
+                finally:
+                    win32file.CloseHandle(handle)
+            except Exception as ex:
+                logger.error(f"Failed win32 locked copy of {src_path}: {ex}")
+
+        # Fallback copy
+        with open(src_path, "rb") as f_in, open(dst_path, "wb") as f_out:
+            shutil.copyfileobj(f_in, f_out)
+
+    def _get_chromium_profile_dirs(self, browser_path: str) -> List[str]:
+        """Find all profile directories containing Login Data inside browser_path."""
+        profiles: List[str] = []
+        if not os.path.exists(browser_path):
+            return profiles
+
+        # Check Default first
+        default_dir = os.path.join(browser_path, "Default")
+        if os.path.exists(os.path.join(default_dir, config.CHROMIUM_LOGIN_DATA_FILE)):
+            profiles.append(default_dir)
+
+        # Check Profile 1, Profile 2, etc., and any directory with Login Data
+        try:
+            for item in os.listdir(browser_path):
+                full_path = os.path.join(browser_path, item)
+                if os.path.isdir(full_path) and item != "Default":
+                    if os.path.exists(os.path.join(full_path, config.CHROMIUM_LOGIN_DATA_FILE)):
+                        profiles.append(full_path)
+        except Exception as e:
+            logger.debug(f"Error listing profile dirs in {browser_path}: {e}")
+
+        return profiles
+
     def _get_windows_encryption_key(self, browser_path: str) -> Optional[bytes]:
         local_state_path = os.path.join(browser_path, config.CHROMIUM_LOCAL_STATE_FILE)
         if not os.path.exists(local_state_path):
+            logger.warning(f"Local State file not found at: {local_state_path}")
             return None
         
         try:
@@ -115,13 +178,15 @@ class BrowserImporter:
             
             encrypted_key_b64 = local_state["os_crypt"]["encrypted_key"]
             encrypted_key = base64.b64decode(encrypted_key_b64)
-            # Remove 'DPAPI' prefix
-            encrypted_key = encrypted_key[5:]
+            # Remove 'DPAPI' prefix if present
+            if encrypted_key.startswith(b'DPAPI'):
+                encrypted_key = encrypted_key[5:]
             
             # Decrypt the key using Windows DPAPI
             data = win32crypt.CryptUnprotectData(encrypted_key, None, None, None, 0)
             return data[1]
-        except Exception:
+        except Exception as e:
+            logger.error(f"Failed to decrypt Windows encryption key from {local_state_path}: {e}")
             return None
 
     def _get_macos_encryption_key(self, browser_path: str) -> Optional[bytes]:
@@ -142,7 +207,7 @@ class BrowserImporter:
                 ['security', 'find-generic-password', '-wa', config.MACOS_KEYCHAIN_SERVICE]
             ).decode().rstrip()
             kdf = PBKDF2HMAC(
-                algorithm=hashes.SHA1(),
+                algorithm=hashes.SHA1(),  # nosec B303
                 length=16,
                 salt=salt,
                 iterations=310000,
@@ -172,7 +237,7 @@ class BrowserImporter:
                 raise Exception("Linux keyring password not found. Please ensure a keyring is set up.")
             
             kdf = PBKDF2HMAC(
-                algorithm=hashes.SHA1(),
+                algorithm=hashes.SHA1(),  # nosec B303
                 length=16,
                 salt=salt,
                 iterations=310000,
@@ -182,23 +247,43 @@ class BrowserImporter:
         except Exception:
             return None
 
-    def _decrypt_password(self, encrypted_password: bytes, master_key: bytes) -> str:
-        """Decrypt a password using AES-256-GCM (cross-platform)."""
+    def _decrypt_password(self, encrypted_password: bytes, master_key: Optional[bytes]) -> str:
+        """Decrypt a password using AES-256-GCM or DPAPI (cross-platform)."""
+        if not encrypted_password:
+            return ""
+
         try:
+            # Detect v20 App-Bound Encryption (Chromium 127+)
+            if encrypted_password.startswith(b'v20'):
+                raise AppBoundEncryptionError(
+                    "This browser uses App-Bound Encryption (v20) which cannot be "
+                    "decrypted by external applications."
+                )
+
             # Handle modern AES-GCM (v10/v11 prefix)
-            if encrypted_password[:3] == b'v10' or encrypted_password[:3] == b'v11':
+            if encrypted_password.startswith(b'v10') or encrypted_password.startswith(b'v11'):
+                if not master_key:
+                    return ""
                 payload = encrypted_password[3:]
                 iv = payload[:12]
                 ciphertext = payload[12:]
                 aesgcm = AESGCM(master_key)
                 decrypted = aesgcm.decrypt(iv, ciphertext, associated_data=b'')
-                return decrypted.decode('utf-8').rstrip('\x00')
-            
-            # Fallback for legacy (pre-v80): direct AES-CBC or DPAPI (but for non-Win, assume PBKDF2 already handled)
+                return decrypted.decode('utf-8', errors='ignore').rstrip('\x00')
+
+            # Handle direct DPAPI on Windows (legacy passwords or standard DPAPI without v10/v11)
+            elif self.system == "Windows" and WIN32_AVAILABLE:
+                try:
+                    data = win32crypt.CryptUnprotectData(encrypted_password, None, None, None, 0)
+                    return data[1].decode('utf-8', errors='ignore').rstrip('\x00')
+                except Exception:
+                    return ""
             else:
-                # For legacy on non-Win, would need AES-CBC, but assuming modern, return empty
                 return ""
-        except Exception:
+        except AppBoundEncryptionError:
+            raise  # Re-raise to let the caller handle it
+        except Exception as e:
+            logger.debug(f"Failed decrypting password: {e}")
             return ""
 
     def _get_firefox_profile(self) -> str:
@@ -229,13 +314,13 @@ class BrowserImporter:
                 is_default = False
                 i += 1
                 while i < len(lines) and not lines[i].strip().startswith('['):
-                    l = lines[i].strip()
-                    if l.startswith('Path='):
-                        path = l[5:]
-                    elif l.startswith('IsRelative='):
-                        is_relative = l[11:].lower() == '1'
-                    elif l.startswith('Default='):
-                        is_default = l[8:].lower() == '1'
+                    line_content = lines[i].strip()
+                    if line_content.startswith('Path='):
+                        path = line_content[5:]
+                    elif line_content.startswith('IsRelative='):
+                        is_relative = line_content[11:].lower() == '1'
+                    elif line_content.startswith('Default='):
+                        is_default = line_content[8:].lower() == '1'
                     i += 1
                 if is_default and path:
                     if is_relative:
@@ -282,7 +367,7 @@ class BrowserImporter:
         global_salt = bytes.fromhex(global_salt_hex)
 
         kdf = PBKDF2HMAC(
-            algorithm=hashes.SHA1(),
+            algorithm=hashes.SHA1(),  # nosec B303
             length=24,
             salt=global_salt,
             iterations=310000,
@@ -302,7 +387,7 @@ class BrowserImporter:
             encrypted_username = login.get('encryptedUsername')
             if encrypted_username:
                 enc_u = base64.b64decode(encrypted_username)
-                cipher = Cipher(algorithms.TripleDES(master_key), modes.ECB())
+                cipher = Cipher(algorithms.TripleDES(master_key), modes.ECB())  # nosec B304 B305
                 dec_u = cipher.decryptor()
                 u_data = dec_u.update(enc_u) + dec_u.finalize()
                 username = u_data.rstrip(b'\x00').decode('utf-8', errors='ignore')
@@ -312,7 +397,7 @@ class BrowserImporter:
             if not encrypted_password:
                 continue
             enc_p = base64.b64decode(encrypted_password)
-            cipher = Cipher(algorithms.TripleDES(master_key), modes.ECB())
+            cipher = Cipher(algorithms.TripleDES(master_key), modes.ECB())  # nosec B304 B305
             dec_p = cipher.decryptor()
             p_data = dec_p.update(enc_p) + dec_p.finalize()
             password = p_data.rstrip(b'\x00').decode('utf-8', errors='ignore')
@@ -368,127 +453,225 @@ class BrowserImporter:
             raise Exception("Brave import not supported on this platform. Please export manually.")
 
     def _import_chromium_windows(self, browser_path_suffix: str) -> List[PasswordEntry]:
-        """Import passwords from a Chromium-based browser on Windows."""
+        """Import passwords from a Chromium-based browser on Windows across all profiles."""
         if not WIN32_AVAILABLE:
             raise Exception("Cryptography and pywin32 not available. Please install pywin32 and cryptography.")
         
         local_app_data = os.environ.get('LOCALAPPDATA')
         if not local_app_data:
-            raise Exception("Cannot find browser profile directory")
+            raise Exception("Cannot find LocalAppData directory")
         
         browser_path = os.path.join(local_app_data, browser_path_suffix, 'User Data')
-        login_data_path = os.path.join(browser_path, 'Default', config.CHROMIUM_LOGIN_DATA_FILE)
+        if not os.path.exists(browser_path):
+            raise Exception(f"Browser directory not found at {browser_path}")
         
-        if not os.path.exists(login_data_path):
-            raise Exception("Browser profile not found")
-            
-        key = self._get_master_key(browser_path)
-        if not key:
-            raise Exception("Could not retrieve encryption key.")
+        profile_dirs = self._get_chromium_profile_dirs(browser_path)
+        if not profile_dirs:
+            raise Exception(f"No browser profiles with saved passwords found in {browser_path}")
 
-        temp_db_path = tempfile.mktemp(suffix='.db')
+        key = self._get_master_key(browser_path)
         
-        try:
-            shutil.copy2(login_data_path, temp_db_path)
-            conn = sqlite3.connect(temp_db_path)
-            cursor = conn.cursor()
-            
-            cursor.execute("SELECT origin_url, username_value, password_value FROM logins")
-            
-            entries = []
-            for row in cursor.fetchall():
-                url, username, encrypted_password = row
-                if not url or not username or not encrypted_password:
-                    continue
-                
-                decrypted_password = self._decrypt_password(encrypted_password, key)
-                if not decrypted_password:
-                    continue
-                
-                from urllib.parse import urlparse
-                parsed = urlparse(url)
-                site = parsed.netloc or parsed.path or ""
-                
-                entries.append(PasswordEntry(
-                    id=str(uuid.uuid4()),
-                    site=site,
-                    username=username,
-                    password=decrypted_password,
-                    url=url,
-                    notes=""  # No notes available from browser DB
-                ))
-            
-            conn.close()
-            return entries
-            
-        finally:
+        all_entries = []
+        seen = set()
+        has_v20 = False  # Track App-Bound Encryption detection
+
+        for p_dir in profile_dirs:
+            login_data_path = os.path.join(p_dir, config.CHROMIUM_LOGIN_DATA_FILE)
+            if not os.path.exists(login_data_path):
+                continue
+
+            with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp_f:
+                temp_db_path = tmp_f.name
             try:
-                os.unlink(temp_db_path)
-            except OSError:
-                pass
+                self._copy_locked_file(login_data_path, temp_db_path)
+                conn = sqlite3.connect(temp_db_path)
+                cursor = conn.cursor()
+                
+                try:
+                    cursor.execute("SELECT origin_url, username_value, password_value FROM logins")
+                    rows = cursor.fetchall()
+                except sqlite3.OperationalError:
+                    conn.close()
+                    continue
+
+                for row in rows:
+                    url, username, encrypted_password = row
+                    if not url or not username or not encrypted_password:
+                        continue
+                    
+                    try:
+                        decrypted_password = self._decrypt_password(encrypted_password, key)
+                    except AppBoundEncryptionError:
+                        has_v20 = True
+                        continue
+                    if not decrypted_password:
+                        continue
+                    
+                    from urllib.parse import urlparse
+                    parsed = urlparse(url)
+                    site = parsed.netloc or parsed.path or ""
+                    
+                    dedup_key = (site.lower(), username.lower(), decrypted_password)
+                    if dedup_key in seen:
+                        continue
+                    seen.add(dedup_key)
+
+                    all_entries.append(PasswordEntry(
+                        id=str(uuid.uuid4()),
+                        site=site,
+                        username=username,
+                        password=decrypted_password,
+                        url=url,
+                        notes=""
+                    ))
+                conn.close()
+            except AppBoundEncryptionError:
+                has_v20 = True
+            except Exception as e:
+                logger.warning(f"Error importing from profile {p_dir}: {e}")
+            finally:
+                if os.path.exists(temp_db_path):
+                    try:
+                        os.unlink(temp_db_path)
+                    except OSError:
+                        pass
+
+        # Determine the browser's friendly name for the error message
+        browser_name = browser_path_suffix.split("\\")[-1] if "\\" in browser_path_suffix else browser_path_suffix
+
+        if not all_entries and has_v20:
+            raise Exception(
+                f"{browser_name} uses App-Bound Encryption (Chromium 127+) which prevents "
+                f"external applications from reading saved passwords directly.\n\n"
+                f"To import your passwords, please export them as a CSV file:\n\n"
+                f"  1. Open {browser_name}\n"
+                f"  2. Go to Settings → Passwords (or brave://password-manager/passwords)\n"
+                f"  3. Click the ⋮ menu → Export passwords\n"
+                f"  4. Save the CSV file\n"
+                f"  5. In SecureVault, use File → Import from CSV\n\n"
+                f"The CSV file will be deleted automatically after import."
+            )
+
+        if not all_entries:
+            raise Exception(
+                f"No saved passwords could be extracted from {browser_name}.\n\n"
+                f"Please export passwords to CSV from your browser settings "
+                f"(Settings → Passwords → Export) and import the CSV file into SecureVault."
+            )
+
+        return all_entries
 
     def _import_chromium_macos_linux(self, browser_dir: str) -> List[PasswordEntry]:
-        """Import passwords from a Chromium-based browser on macOS/Linux."""
+        """Import passwords from a Chromium-based browser on macOS/Linux across all profiles."""
         if self.system == "Darwin" and not MAC_AVAILABLE:
             raise Exception("Cryptography not available. Please install cryptography.")
         if self.system == "Linux" and not LINUX_AVAILABLE:
             raise Exception("Cryptography and keyring not available. Please install cryptography and keyring.")
         
         if self.system == "Darwin":
-            base_path = os.path.expanduser(f"~/Library/Application Support/{browser_dir}")
+            browser_path = os.path.expanduser(f"~/Library/Application Support/{browser_dir}")
         else:  # Linux
-            base_path = os.path.expanduser(f"~/.config/{browser_dir}")
+            browser_path = os.path.expanduser(f"~/.config/{browser_dir}")
         
-        browser_path = os.path.join(base_path, 'Default')
-        login_data_path = os.path.join(browser_path, 'Default', config.CHROMIUM_LOGIN_DATA_FILE)
-        
-        if not os.path.exists(login_data_path):
-            raise Exception("Browser profile not found")
-            
+        if not os.path.exists(browser_path):
+            raise Exception(f"Browser profile directory not found at {browser_path}")
+
+        profile_dirs = self._get_chromium_profile_dirs(browser_path)
+        if not profile_dirs:
+            raise Exception(f"No browser profiles found in {browser_path}")
+
         key = self._get_master_key(browser_path)
         if not key:
             raise Exception("Could not retrieve encryption key.")
 
-        temp_db_path = tempfile.mktemp(suffix='.db')
-        
-        try:
-            shutil.copy2(login_data_path, temp_db_path)
-            conn = sqlite3.connect(temp_db_path)
-            cursor = conn.cursor()
-            
-            cursor.execute("SELECT origin_url, username_value, password_value FROM logins")
-            
-            entries = []
-            for row in cursor.fetchall():
-                url, username, encrypted_password = row
-                if not url or not username or not encrypted_password:
-                    continue
-                
-                decrypted_password = self._decrypt_password(encrypted_password, key)
-                if not decrypted_password:
-                    continue
-                
-                from urllib.parse import urlparse
-                parsed = urlparse(url)
-                site = parsed.netloc or parsed.path or ""
-                
-                entries.append(PasswordEntry(
-                    id=str(uuid.uuid4()),
-                    site=site,
-                    username=username,
-                    password=decrypted_password,
-                    url=url,
-                    notes=""  # No notes available from browser DB
-                ))
-            
-            conn.close()
-            return entries
-            
-        finally:
+        all_entries = []
+        seen = set()
+        has_v20 = False
+
+        for p_dir in profile_dirs:
+            login_data_path = os.path.join(p_dir, config.CHROMIUM_LOGIN_DATA_FILE)
+            if not os.path.exists(login_data_path):
+                continue
+
+            with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp_f:
+                temp_db_path = tmp_f.name
             try:
-                os.unlink(temp_db_path)
-            except OSError:
-                pass
+                self._copy_locked_file(login_data_path, temp_db_path)
+                conn = sqlite3.connect(temp_db_path)
+                cursor = conn.cursor()
+                
+                try:
+                    cursor.execute("SELECT origin_url, username_value, password_value FROM logins")
+                    rows = cursor.fetchall()
+                except sqlite3.OperationalError:
+                    conn.close()
+                    continue
+
+                for row in rows:
+                    url, username, encrypted_password = row
+                    if not url or not username or not encrypted_password:
+                        continue
+                    
+                    try:
+                        decrypted_password = self._decrypt_password(encrypted_password, key)
+                    except AppBoundEncryptionError:
+                        has_v20 = True
+                        continue
+                    if not decrypted_password:
+                        continue
+                    
+                    from urllib.parse import urlparse
+                    parsed = urlparse(url)
+                    site = parsed.netloc or parsed.path or ""
+
+                    dedup_key = (site.lower(), username.lower(), decrypted_password)
+                    if dedup_key in seen:
+                        continue
+                    seen.add(dedup_key)
+                    
+                    all_entries.append(PasswordEntry(
+                        id=str(uuid.uuid4()),
+                        site=site,
+                        username=username,
+                        password=decrypted_password,
+                        url=url,
+                        notes=""
+                    ))
+                conn.close()
+            except AppBoundEncryptionError:
+                has_v20 = True
+            except Exception as e:
+                logger.warning(f"Error importing from profile {p_dir}: {e}")
+            finally:
+                if os.path.exists(temp_db_path):
+                    try:
+                        os.unlink(temp_db_path)
+                    except OSError:
+                        pass
+
+        browser_name = browser_dir.split("/")[-1] if "/" in browser_dir else browser_dir
+
+        if not all_entries and has_v20:
+            raise Exception(
+                f"{browser_name} uses App-Bound Encryption (Chromium 127+) which prevents "
+                f"external applications from reading saved passwords directly.\n\n"
+                f"To import your passwords, please export them as a CSV file:\n\n"
+                f"  1. Open {browser_name}\n"
+                f"  2. Go to Settings → Passwords\n"
+                f"  3. Click the ⋮ menu → Export passwords\n"
+                f"  4. Save the CSV file\n"
+                f"  5. In SecureVault, use File → Import from CSV\n\n"
+                f"The CSV file will be deleted automatically after import."
+            )
+
+        if not all_entries:
+            raise Exception(
+                f"No saved passwords could be extracted from {browser_name}.\n\n"
+                f"Please export passwords to CSV from your browser settings "
+                f"(Settings → Passwords → Export) and import the CSV file into SecureVault."
+            )
+
+        return all_entries
     
     def _get_browser_paths(self) -> Dict[str, str]:
         """Returns a dictionary of common browser paths based on the OS."""
@@ -530,10 +713,6 @@ class BrowserImporter:
                 else:
                     detected.append(browser)
         return sorted(list(set(detected)))  # Remove duplicates and sort
-
-    def __init__(self):
-        """Initialize the browser importer."""
-        self.system = platform.system()
     
     # Common header mappings
     HEADER_MAPPINGS = config.BROWSER_HEADER_MAPPINGS
@@ -558,7 +737,7 @@ class BrowserImporter:
             sniffer = csv.Sniffer()
             try:
                 delimiter = sniffer.sniff(sample).delimiter
-            except:
+            except Exception:
                 delimiter = ','
             
             reader = csv.DictReader(f, delimiter=delimiter)
@@ -573,10 +752,9 @@ class BrowserImporter:
         
         return entries
     
-    def _map_headers(self, headers: List[str]) -> Dict[str, str]:
+    def _map_headers(self, headers: Sequence[str]) -> Dict[str, str]:
         """Map CSV headers to our field names."""
         header_map = {}
-        headers_lower = [h.lower().strip() for h in headers]
         
         for field, variations in self.HEADER_MAPPINGS.items():
             for header in headers:
@@ -629,5 +807,30 @@ class BrowserImporter:
             username=username,
             password=password,
             url=url,
-            notes=notes
+            notes=notes,
+            category=row.get('folder', row.get('category', 'General'))
         )
+    
+    def export_to_csv(self, entries: List[PasswordEntry], filepath: str) -> None:
+        """Export password entries to a CSV file."""
+        fieldnames = ['site', 'username', 'password', 'url', 'category', 'notes', 'date_added', 'date_modified']
+        with open(filepath, 'w', newline='', encoding='utf-8') as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for entry in entries:
+                writer.writerow({
+                    'site': entry.site,
+                    'username': entry.username,
+                    'password': entry.password,
+                    'url': entry.url,
+                    'category': getattr(entry, 'category', 'General'),
+                    'notes': entry.notes,
+                    'date_added': entry.date_added,
+                    'date_modified': entry.date_modified
+                })
+
+    def export_to_json(self, entries: List[PasswordEntry], filepath: str) -> None:
+        """Export password entries to a JSON file."""
+        data = [entry.to_dict() for entry in entries]
+        with open(filepath, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2)

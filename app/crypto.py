@@ -7,18 +7,15 @@ for legitimate personal password management on devices you own or administer.
 """
 
 import os
-import base64
-import struct
-from typing import Tuple, Optional
+import hmac as std_hmac
+from typing import Tuple
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives import hashes, hmac
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.backends import default_backend
-from cryptography.exceptions import InvalidTag
 from . import config
 
 try:
     from argon2 import PasswordHasher, Type
-    from argon2.exceptions import VerifyMismatchError
     ARGON2_AVAILABLE = True
 except ImportError:
     ARGON2_AVAILABLE = False
@@ -141,7 +138,7 @@ class CryptoManager:
     
     def secure_compare(self, a: bytes, b: bytes) -> bool:
         """Constant-time comparison to prevent timing attacks."""
-        return hmac.compare_digest(a, b)
+        return std_hmac.compare_digest(a, b)
     
     def clear_bytes(self, data: bytes) -> None:
         """Attempt to clear sensitive bytes from memory."""

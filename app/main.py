@@ -13,14 +13,26 @@ import sys
 import os
 import signal
 from typing import Optional
-from PyQt5.QtWidgets import QApplication
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QIcon
 
-from app.ui import MainWindow, LoginDialog, StartupDialog
-from app.storage import StorageManager
-from app import config
-from app import vault_manager
+# ── Path bootstrap ────────────────────────────────────────────────────────────
+# Ensure the project root (parent of the 'app' package) is on sys.path so
+# that "import app" works when this file is run directly as:
+#   python app/main.py          (adds app/ to path, not the root)
+#   python -m app.main          (works without this, but harmless)
+#   PyInstaller frozen bundle   (sys._MEIPASS is already on path)
+_project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+# ─────────────────────────────────────────────────────────────────────────────
+from PyQt5.QtWidgets import QApplication  # noqa: E402
+from PyQt5.QtCore import Qt  # noqa: E402
+from PyQt5.QtGui import QIcon  # noqa: E402
+
+from app.ui import MainWindow, LoginDialog, StartupDialog  # noqa: E402
+from app.ui.theme import DARK_STYLESHEET  # noqa: E402
+from app.storage import StorageManager  # noqa: E402
+from app import config  # noqa: E402
+from app import vault_manager  # noqa: E402
 
 
 class PasswordManagerApp:
@@ -44,13 +56,16 @@ class PasswordManagerApp:
         # Set application style
         self.app.setStyle(config.APP_STYLE)
         
+        # Apply global dark theme
+        self.app.setStyleSheet(DARK_STYLESHEET)
+        
         # Storage
         self.storage_path = self._get_default_storage_path()
         self.running = True
         self.storage: Optional[StorageManager] = None
         
         # Windows
-        self.vault_dialog: Optional[VaultSelectionDialog] = None
+        self.vault_dialog: Optional[StartupDialog] = None
         self.login_dialog: Optional[LoginDialog] = None
         self.main_window: Optional[MainWindow] = None
         
@@ -142,6 +157,9 @@ class PasswordManagerApp:
                     current_state = "EXIT" # User cancelled startup dialog
             
             elif current_state == "LOGIN":
+                if not self.storage:
+                    current_state = "STARTUP"
+                    continue
                 self.login_dialog = LoginDialog(self.storage)
                 if self.login_dialog.exec_():
                     current_state = "MAIN_WINDOW" # Login successful
@@ -152,6 +170,9 @@ class PasswordManagerApp:
                         current_state = "EXIT" # User cancelled login
             
             elif current_state == "MAIN_WINDOW":
+                if not self.storage:
+                    current_state = "STARTUP"
+                    continue
                 self.main_window = MainWindow(self.storage)
                 self.main_window.return_to_start_screen.connect(lambda: self._handle_main_window_closed(False))
                 self.main_window.exit_application.connect(lambda: self._handle_main_window_closed(True))

@@ -6,16 +6,18 @@ logger = logging.getLogger(__name__)
 
 if platform.system() == "Windows":
     try:
-        import win32security
-        import win32api
-        import win32con
-        import win32file
+        import win32security  # type: ignore[import-untyped]
+        import win32api  # type: ignore[import-untyped]
+        import win32con  # type: ignore[import-untyped]
+        import win32file  # type: ignore[import-untyped]
         WINDOWS_SECURITY_AVAILABLE = True
     except ImportError:
         logger.warning("pywin32 not fully installed, cannot set Windows file permissions securely.")
         WINDOWS_SECURITY_AVAILABLE = False
 else:
     WINDOWS_SECURITY_AVAILABLE = False
+
+_FAILED_PERMISSION_PATHS: set[str] = set()
 
 def _set_windows_file_permissions(filepath: str) -> bool:
     """
@@ -24,7 +26,11 @@ def _set_windows_file_permissions(filepath: str) -> bool:
     """
     if not WINDOWS_SECURITY_AVAILABLE:
         logger.warning(f"Skipping Windows file permission setting for {filepath}: pywin32 not available.")
-        return
+        return True
+
+    norm_path = os.path.normcase(os.path.abspath(filepath))
+    if norm_path in _FAILED_PERMISSION_PATHS:
+        return True
 
     try:
         # Get the SID of the current user
@@ -68,6 +74,7 @@ def _set_windows_file_permissions(filepath: str) -> bool:
             win32file.CloseHandle(file_handle)
     except Exception as e:
         if isinstance(e, win32api.error) and e.winerror == 5: # Access is denied
+            _FAILED_PERMISSION_PATHS.add(norm_path)
             logger.warning(f"Failed to set *additional* secure Windows file permissions for {filepath}: Access is denied. The file was created/updated, but its security could not be fully hardened. Consider running as administrator if this is a concern.")
             return True # File operation succeeded, but security hardening failed.
         else:

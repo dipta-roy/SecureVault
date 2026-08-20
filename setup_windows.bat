@@ -1,6 +1,6 @@
 @echo off
-echo SecureVault Password Manager - Windows Setup
-echo ===========================================
+echo SecureVault Password Manager - Windows Environment Setup
+echo ========================================================
 echo.
 
 REM Check if Python is installed
@@ -47,7 +47,7 @@ pip install pywin32
 REM Post-install for pywin32
 echo.
 echo Running pywin32 post-install...
-python venv\Scripts\pywin32_postinstall.py -install
+python venv\Scripts\pywin32_postinstall.py -install >nul 2>&1
 
 echo.
 echo ===========================================
@@ -59,6 +59,6 @@ echo   1. Run: venv\Scripts\activate.bat
 echo   2. Run: python -m app.main
 echo.
 echo Or build an executable:
-echo   Run: build.bat
+echo   Run: build_windows.bat
 echo.
 pause

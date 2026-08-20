@@ -5,7 +5,7 @@ Configuration constants for the SecureVault application.
 import os
 
 # Application Metadata
-APP_VERSION = "1.4"  # Use: Current version of the application. Type: str. Range: Semantic versioning string (e.g., "1.0.0")
+APP_VERSION = "1.5"  # Use: Current version of the application. Type: str. Range: Semantic versioning string (e.g., "1.0.0")
 APP_AUTHOR = "Dipta Roy"  # Use: Author of the application. Type: str. Range: Any valid string representing the author's name.
 APP_NAME = "SecureVault Password Manager"  # Use: Full name of the application. Type: str. Range: Any valid string.
 APP_TITLE_PREFIX = f"{APP_NAME} v{APP_VERSION}"  # Use: Prefix for the application window titles, combining name and version. Type: str (f-string). Range: Derived from APP_NAME and APP_VERSION.
@@ -61,14 +61,17 @@ PIN_PROMPT_ENTER = "Enter your PIN:"  # Use: Prompt message for the user to ente
 PIN_PROMPT_SETUP = "Set up your PIN for quick authentication:"  # Use: Prompt message for the user to set up their PIN. Type: str. Range: Any descriptive string.
 WINDOWS_HELLO_AUTH_TIMEOUT_SECONDS = 30  # Use: Timeout in seconds for the Windows Hello authentication subprocess. Type: int. Range: Positive integer.
 
-# Browser Import Settings
-BROWSER_HEADER_MAPPINGS = {  # Use: Dictionary mapping internal password entry fields to common CSV header variations for import. Type: dict[str, list[str]]. Range: Dictionary with string keys and lists of strings as values.
+# Browser & CSV Import Settings
+BROWSER_HEADER_MAPPINGS = {  # Use: Dictionary mapping internal password entry fields to common CSV header variations for import.
     'site': ['name', 'site', 'website', 'title', 'url'],
-    'username': ['username', 'user', 'login', 'email', 'account'],
-    'password': ['password', 'pass', 'pwd'],
-    'url': ['url', 'website', 'web site', 'site'],
+    'username': ['username', 'user', 'login', 'email', 'account', 'login_username'],
+    'password': ['password', 'pass', 'pwd', 'secret'],
+    'url': ['url', 'website', 'web site', 'site', 'login_uri'],
+    'category': ['category', 'folder', 'tag', 'group', 'type'],
     'notes': ['notes', 'note', 'comments', 'description']
 }
+
+DEFAULT_CATEGORIES = ["General", "Work", "Personal", "Finance", "Social", "Entertainment", "Other"]
 
 # Browser Paths (Windows)
 BROWSER_PATHS_WINDOWS = {  # Use: Dictionary of common installation paths for various browsers on Windows. Type: dict[str, str]. Range: Dictionary with string keys (browser names) and string values (paths).
@@ -76,6 +79,24 @@ BROWSER_PATHS_WINDOWS = {  # Use: Dictionary of common installation paths for va
     "edge": os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft\\Edge\\User Data\\Default"),
     "brave": os.path.join(os.environ.get("LOCALAPPDATA", ""), "BraveSoftware\\Brave-Browser\\User Data\\Default"),
     "firefox": os.path.join(os.environ.get("APPDATA", ""), "Mozilla\\Firefox\\Profiles"),
+}
+
+MACOS_KEYCHAIN_SERVICE = "Chrome Safe Storage"
+LINUX_KEYRING_SERVICE = "Chrome Safe Storage"
+LINUX_KEYRING_DEFAULT_PASSPHRASE = "peanuts"
+
+BROWSER_PATHS_MACOS = {
+    "chrome": "~/Library/Application Support/Google/Chrome",
+    "edge": "~/Library/Application Support/Microsoft Edge",
+    "brave": "~/Library/Application Support/BraveSoftware/Brave-Browser",
+    "firefox": "~/Library/Application Support/Firefox",
+}
+
+BROWSER_PATHS_LINUX = {
+    "chrome": "~/.config/google-chrome",
+    "edge": "~/.config/microsoft-edge",
+    "brave": "~/.config/BraveSoftware/Brave-Browser",
+    "firefox": "~/.mozilla/firefox",
 }
 
 CHROMIUM_LOGIN_DATA_FILE = "Login Data"  # Use: Filename for the SQLite database containing login data in Chromium-based browsers. Type: str. Range: "Login Data"
