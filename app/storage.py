@@ -10,7 +10,7 @@ import os
 import json
 import struct
 import datetime
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Tuple
 from dataclasses import dataclass, asdict, field
 import threading
 import stat
@@ -18,7 +18,6 @@ import platform
 import hashlib
 import base64
 import logging
-import shutil
 from cryptography.exceptions import InvalidTag
 from app.crypto import CryptoManager
 from app.biometric import BiometricManager
@@ -82,8 +81,8 @@ class StorageManager:
         self.filepath = filepath
         self.crypto = CryptoManager()
         self.biometric = BiometricManager()
-        self._lock = threading.Lock()
-        self._key: Optional[bytes] = None
+        self._lock = threading.RLock()
+        self._key: Optional[bytearray] = None
         self._salt: Optional[bytes] = None
         self._entries: List[PasswordEntry] = []
         self._biometric_key_id = f"{config.BIOMETRIC_KEY_PREFIX}{self._get_vault_id()}"
@@ -105,9 +104,50 @@ class StorageManager:
 
         with self._lock:
             self._salt = self.crypto.generate_salt()
-            self._key = self.crypto.derive_key(master_password, self._salt)
+            self._key = bytearray(self.crypto.derive_key(master_password, self._salt))
             self._entries = []
             self._save()
+
+    def _read_vault_file(self) -> Optional[Tuple[bytes, bytes, bytes, bytes]]:
+        """Read and validate vault file header and encrypted payload."""
+        file_size = os.path.getsize(self.filepath)
+        with open(self.filepath, 'rb') as f:
+            magic = f.read(4)
+            if magic != self.MAGIC_BYTES:
+                logger.warning(f"Vault read: Magic bytes mismatch. Expected {self.MAGIC_BYTES!r}, got {magic!r}")
+                return None
+
+            version_bytes = f.read(4)
+            if len(version_bytes) != 4:
+                logger.warning("Vault read: Truncated version header")
+                return None
+            version = struct.unpack('<I', version_bytes)[0]
+            if version != self.VERSION:
+                logger.warning(f"Vault read: Version mismatch. Expected {self.VERSION}, got {version}")
+                return None
+
+            def _read_chunk(label: str, min_len: int, max_len: int) -> Optional[bytes]:
+                len_bytes = f.read(4)
+                if len(len_bytes) != 4:
+                    logger.warning(f"Vault read: Truncated {label} length")
+                    return None
+                size = struct.unpack('<I', len_bytes)[0]
+                if size < min_len or size > max_len:
+                    logger.warning(f"Vault read: Invalid {label} size {size}")
+                    return None
+                data = f.read(size)
+                if len(data) != size:
+                    logger.warning(f"Vault read: Truncated {label} payload")
+                    return None
+                return data
+
+            salt = _read_chunk("salt", 1, 1024)
+            nonce = _read_chunk("nonce", 1, 64)
+            tag = _read_chunk("tag", 1, 64)
+            ciphertext = _read_chunk("ciphertext", 0, file_size)
+            if salt is None or nonce is None or tag is None or ciphertext is None:
+                return None
+            return salt, nonce, tag, ciphertext
 
     def unlock(self, master_password: str) -> bool:
         """
@@ -122,37 +162,16 @@ class StorageManager:
                 return False
             
             try:
-                # Read file header
-                with open(self.filepath, 'rb') as f:
-                    magic = f.read(4)
-                    if magic != self.MAGIC_BYTES:
-                        logger.warning(f"Unlock: Magic bytes mismatch. Expected {self.MAGIC_BYTES!r}, got {magic!r}")
-                        return False
-                    
-                    version = struct.unpack('<I', f.read(4))[0]
-                    if version != self.VERSION:
-                        logger.warning(f"Unlock: Version mismatch. Expected {self.VERSION}, got {version}")
-                        return False
-                    
-                    # Read salt
-                    salt_size = struct.unpack('<I', f.read(4))[0]
-                    self._salt = f.read(salt_size)
-                    
-                    # Derive key
-                    self._key = self.crypto.derive_key(master_password, self._salt)
-                    
-                    # Read and decrypt data
-                    nonce_size = struct.unpack('<I', f.read(4))[0]
-                    nonce = f.read(nonce_size)
-                    
-                    tag_size = struct.unpack('<I', f.read(4))[0]
-                    tag = f.read(tag_size)
-                    
-                    ciphertext_size = struct.unpack('<I', f.read(4))[0]
-                    ciphertext = f.read(ciphertext_size)
+                parsed = self._read_vault_file()
+                if parsed is None:
+                    return False
+                self._salt, nonce, tag, ciphertext = parsed
+                
+                # Derive key
+                self._key = bytearray(self.crypto.derive_key(master_password, self._salt))
                 
                 # Decrypt
-                plaintext = self.crypto.decrypt(ciphertext, self._key, nonce, tag)
+                plaintext = self.crypto.decrypt(ciphertext, bytes(self._key), nonce, tag)
                 data = json.loads(plaintext.decode('utf-8'))
                 
                 # Load entries
@@ -162,15 +181,11 @@ class StorageManager:
                 
             except InvalidTag:
                 logger.warning("Unlock: Incorrect master password provided (authentication tag verification failed)")
-                self._key = None
-                self._salt = None
-                self._entries = []
+                self.lock()
                 return False
             except Exception as e:
                 logger.error(f"Unlock: Error during unlock process: {e}", exc_info=True)
-                self._key = None
-                self._salt = None
-                self._entries = []
+                self.lock()
                 return False
 
     def unlock_with_biometric(self) -> bool:
@@ -193,36 +208,16 @@ class StorageManager:
             
             try:
                 # The stored key is the encryption key, base64 encoded
-                self._key = base64.b64decode(stored_key_b64)
+                self._key = bytearray(base64.b64decode(stored_key_b64))
                 
-                # Read file header
-                with open(self.filepath, 'rb') as f:
-                    magic = f.read(4)
-                    if magic != self.MAGIC_BYTES:
-                        logger.warning(f"Unlock with biometric: Magic bytes mismatch. Expected {self.MAGIC_BYTES!r}, got {magic!r}")
-                        return False
-                    
-                    version = struct.unpack('<I', f.read(4))[0]
-                    if version != self.VERSION:
-                        logger.warning(f"Unlock with biometric: Version mismatch. Expected {self.VERSION}, got {version}")
-                        return False
-                    
-                    # Read salt
-                    salt_size = struct.unpack('<I', f.read(4))[0]
-                    self._salt = f.read(salt_size)
-                    
-                    # Read and decrypt data
-                    nonce_size = struct.unpack('<I', f.read(4))[0]
-                    nonce = f.read(nonce_size)
-                    
-                    tag_size = struct.unpack('<I', f.read(4))[0]
-                    tag = f.read(tag_size)
-                    
-                    ciphertext_size = struct.unpack('<I', f.read(4))[0]
-                    ciphertext = f.read(ciphertext_size)
+                parsed = self._read_vault_file()
+                if parsed is None:
+                    self.lock()
+                    return False
+                self._salt, nonce, tag, ciphertext = parsed
                 
                 # Decrypt
-                plaintext = self.crypto.decrypt(ciphertext, self._key, nonce, tag)
+                plaintext = self.crypto.decrypt(ciphertext, bytes(self._key), nonce, tag)
                 data = json.loads(plaintext.decode('utf-8'))
                 
                 # Load entries
@@ -232,15 +227,11 @@ class StorageManager:
                 
             except InvalidTag:
                 logger.warning("Unlock with biometric failed: Authentication tag verification failed (key mismatch)")
-                self._key = None
-                self._salt = None
-                self._entries = []
+                self.lock()
                 return False
             except Exception as e:
                 logger.error(f"Unlock with biometric: Error during unlock process: {e}", exc_info=True)
-                self._key = None
-                self._salt = None
-                self._entries = []
+                self.lock()
                 return False
 
 
@@ -266,7 +257,7 @@ class StorageManager:
         if not self._key:
             return False
 
-        key_b64 = base64.b64encode(self._key).decode('utf-8')
+        key_b64 = base64.b64encode(bytes(self._key)).decode('utf-8')
         return self.biometric.store_secret(self._biometric_key_id, key_b64)
 
     def disable_biometric(self) -> bool:
@@ -294,9 +285,10 @@ class StorageManager:
         Lock the vault and clear sensitive data."""
 
         with self._lock:
-            if self._key:
-                self.crypto.clear_bytes(bytes(self._key))
+            if self._key is not None:
+                self.crypto.clear_bytes(self._key)
             self._key = None
+            self._salt = None
             self._entries = []
 
     def add_entry(self, entry: PasswordEntry) -> None:
@@ -404,16 +396,26 @@ class StorageManager:
 
     def change_master_password(self, old_password: str, new_password: str) -> bool:
         """
-        Change the master password."""
+        Change the master password after verifying the current master password.
+        """
         with self._lock:
             if not self.is_unlocked():
-                # Try to unlock with old password
                 if not self.unlock(old_password):
+                    return False
+            else:
+                if self._salt is None or self._key is None:
+                    return False
+                candidate_key = self.crypto.derive_key(old_password, self._salt)
+                if not self.crypto.secure_compare(candidate_key, bytes(self._key)):
+                    logger.warning("Change master password: Incorrect current password provided")
                     return False
 
             # Generate new salt and derive new key
             self._salt = self.crypto.generate_salt()
-            self._key = self.crypto.derive_key(new_password, self._salt)
+            new_key = bytearray(self.crypto.derive_key(new_password, self._salt))
+            if self._key is not None:
+                self.crypto.clear_bytes(self._key)
+            self._key = new_key
             self._save()
             return True
 
@@ -438,11 +440,12 @@ class StorageManager:
         plaintext = json.dumps(data, indent=2).encode('utf-8')
 
         # Encrypt
-        ciphertext, nonce, tag = self.crypto.encrypt(plaintext, self._key)
+        ciphertext, nonce, tag = self.crypto.encrypt(plaintext, bytes(self._key))
 
+        tmp_path = self.filepath + '.tmp'
         try:
-            # Write to file
-            with open(self.filepath + '.tmp', 'wb') as f:
+            # Write to temporary file
+            with open(tmp_path, 'wb') as f:
                 # Header
                 f.write(self.MAGIC_BYTES)
                 f.write(struct.pack('<I', self.VERSION))
@@ -463,17 +466,17 @@ class StorageManager:
                 f.write(struct.pack('<I', len(ciphertext)))
                 f.write(ciphertext)
 
-            # Atomic replace using shutil.move
-            shutil.move(self.filepath + '.tmp', self.filepath)
+            # Set restrictive permissions before atomic replace
+            if not self._set_file_permissions(tmp_path):
+                logger.warning(f"Failed to set secure file permissions for vault: {tmp_path}. This might indicate a permission issue.")
 
-            # Set restrictive permissions
-            if not self._set_file_permissions(self.filepath):
-                logger.warning(f"Failed to set secure file permissions for vault: {self.filepath}. This might indicate a permission issue.")
+            # Atomic replace
+            os.replace(tmp_path, self.filepath)
 
         except Exception as e:
             logger.error(f"Error saving vault file {self.filepath}: {e}", exc_info=True)
-            if os.path.exists(self.filepath + '.tmp'):
-                os.remove(self.filepath + '.tmp')
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
             raise # Re-raise the exception to be caught by the UI
 
 

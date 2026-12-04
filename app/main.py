@@ -197,7 +197,8 @@ class PasswordManagerApp:
 def main():
     """Main entry point."""
     import logging
-    logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(name)s - %(message)s')
+    log_level = logging.DEBUG if os.environ.get("SECUREVAULT_DEBUG") == "1" else logging.WARNING
+    logging.basicConfig(level=log_level, format='%(asctime)s - %(levelname)s - %(name)s - %(message)s')
     # Enable high DPI scaling
     if hasattr(Qt, 'AA_EnableHighDpiScaling'):
         QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)

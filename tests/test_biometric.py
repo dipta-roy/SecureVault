@@ -47,3 +47,10 @@ def test_legacy_unencrypted_secret_migration(monkeypatch, tmp_path):
     # Custom load/save for mock
     retrieved = bio.retrieve_secret(key_id)
     assert retrieved == raw_secret
+
+
+def test_verify_auth_password_fails_when_unset():
+    bio = BiometricManager()
+    bio._stored_hash = None
+    bio._stored_salt = None
+    assert bio._verify_auth_password("1234") is False

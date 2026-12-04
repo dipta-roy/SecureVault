@@ -135,3 +135,61 @@ def test_duplicate_entries_detection():
     finally:
         if os.path.exists(vault_path):
             os.unlink(vault_path)
+
+
+def test_change_master_password_requires_current_password():
+    with tempfile.NamedTemporaryFile(suffix=".enc", delete=False) as f:
+        vault_path = f.name
+
+    try:
+        manager = StorageManager(vault_path)
+        old_pw = "OldMasterPassword123!"
+        new_pw = "NewMasterPassword456!"
+        manager.create_new_vault(old_pw)
+        assert manager.is_unlocked()
+
+        # While unlocked, wrong current password must be rejected
+        assert manager.change_master_password("WrongPassword123!", new_pw) is False
+
+        # Correct current password succeeds
+        assert manager.change_master_password(old_pw, new_pw) is True
+        manager.lock()
+        assert manager.unlock(old_pw) is False
+        assert manager.unlock(new_pw) is True
+    finally:
+        if os.path.exists(vault_path):
+            os.unlink(vault_path)
+
+
+def test_unlock_rejects_malformed_header_sizes():
+    import struct
+    with tempfile.NamedTemporaryFile(suffix=".enc", delete=False) as f:
+        # Magic + version + absurd salt_size (0xFFFFFFFF)
+        f.write(b"SVPM")
+        f.write(struct.pack("<I", 1))
+        f.write(struct.pack("<I", 0xFFFFFFFF))
+        vault_path = f.name
+
+    try:
+        manager = StorageManager(vault_path)
+        assert manager.unlock("AnyPassword123!") is False
+    finally:
+        if os.path.exists(vault_path):
+            os.unlink(vault_path)
+
+
+def test_lock_zeroes_key_buffer():
+    with tempfile.NamedTemporaryFile(suffix=".enc", delete=False) as f:
+        vault_path = f.name
+
+    try:
+        manager = StorageManager(vault_path)
+        manager.create_new_vault("MasterPassword123!")
+        key_ref = manager._key
+        assert key_ref is not None and any(b != 0 for b in key_ref)
+        manager.lock()
+        assert manager._key is None
+        assert all(b == 0 for b in key_ref)
+    finally:
+        if os.path.exists(vault_path):
+            os.unlink(vault_path)

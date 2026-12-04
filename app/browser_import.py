@@ -811,6 +811,13 @@ class BrowserImporter:
             category=row.get('folder', row.get('category', 'General'))
         )
     
+    @staticmethod
+    def _sanitize_csv_cell(value: str) -> str:
+        """Neutralize CSV formula injection (CWE-1236) for spreadsheet applications."""
+        if value and value[0] in ('=', '+', '-', '@', '\t', '\r'):
+            return "'" + value
+        return value
+
     def export_to_csv(self, entries: List[PasswordEntry], filepath: str) -> None:
         """Export password entries to a CSV file."""
         fieldnames = ['site', 'username', 'password', 'url', 'category', 'notes', 'date_added', 'date_modified']
@@ -819,14 +826,14 @@ class BrowserImporter:
             writer.writeheader()
             for entry in entries:
                 writer.writerow({
-                    'site': entry.site,
-                    'username': entry.username,
+                    'site': self._sanitize_csv_cell(entry.site),
+                    'username': self._sanitize_csv_cell(entry.username),
                     'password': entry.password,
-                    'url': entry.url,
-                    'category': getattr(entry, 'category', 'General'),
-                    'notes': entry.notes,
-                    'date_added': entry.date_added,
-                    'date_modified': entry.date_modified
+                    'url': self._sanitize_csv_cell(entry.url),
+                    'category': self._sanitize_csv_cell(getattr(entry, 'category', 'General')),
+                    'notes': self._sanitize_csv_cell(entry.notes),
+                    'date_added': self._sanitize_csv_cell(entry.date_added),
+                    'date_modified': self._sanitize_csv_cell(entry.date_modified)
                 })
 
     def export_to_json(self, entries: List[PasswordEntry], filepath: str) -> None:

@@ -13,8 +13,10 @@ import base64
 import json
 import logging
 import hashlib
+import hmac
 import subprocess
 import shutil
+import tempfile
 import ctypes
 from typing import Optional
 from PyQt5.QtWidgets import QInputDialog, QLineEdit, QMessageBox, QApplication
@@ -51,6 +53,7 @@ class WindowsHelloHelper:
                 [wmic_path, "path", "Win32_Biometric", "get", "DeviceId"],
                 capture_output=True,
                 text=True,
+                timeout=10,
                 creationflags=subprocess.CREATE_NO_WINDOW
             )
             
@@ -114,52 +117,36 @@ class Program {
 }
 '''
             
-            # Try using Windows Security dialog
-            import tempfile
-            
-            # Write C# code to temp file
-            with tempfile.NamedTemporaryFile(mode='w', suffix='.cs', delete=False) as f:
-                f.write(cs_code)
-                cs_file = f.name
-            
-            exe_file = cs_file.replace('.cs', '.exe')
-            
-            try:
-                # Try to compile with csc.exe if available
-                csc_paths = config.WINDOWS_CSC_PATHS                
-                csc_exe = None
-                for path in csc_paths:
-                    if os.path.exists(path):
-                        csc_exe = path
-                        break
-                
-                if csc_exe:
-                    # Compile the C# code
+            # Try to compile with csc.exe if available inside a private temporary directory
+            csc_paths = config.WINDOWS_CSC_PATHS
+            csc_exe = None
+            for path in csc_paths:
+                if os.path.exists(path):
+                    csc_exe = path
+                    break
+
+            if csc_exe:
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    cs_file = os.path.join(tmpdir, "hello_auth.cs")
+                    exe_file = os.path.join(tmpdir, "hello_auth.exe")
+                    with open(cs_file, "w", encoding="utf-8") as f:
+                        f.write(cs_code)
+
                     compile_result = subprocess.run(
                         [csc_exe, "/out:" + exe_file, cs_file],
                         capture_output=True,
+                        timeout=30,
                         creationflags=subprocess.CREATE_NO_WINDOW
                     )
-                    
+
                     if compile_result.returncode == 0 and os.path.exists(exe_file):
-                        # Run the compiled exe
                         auth_result = subprocess.run(
                             [exe_file],
                             capture_output=True,
                             timeout=config.WINDOWS_HELLO_AUTH_TIMEOUT_SECONDS
                         )
-                        
                         return auth_result.returncode == 0
-                
-            finally:
-                # Clean up
-                for file in [cs_file, exe_file]:
-                    try:
-                        if os.path.exists(file):
-                            os.unlink(file)
-                    except Exception:
-                        pass
-            
+
             # If compilation failed, try alternative method
             return self._try_runas_authentication()
             
@@ -216,17 +203,19 @@ class BiometricManager:
         
         if os.path.exists(auth_file):
             try:
-                with open(auth_file, 'r') as f:
+                with open(auth_file, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     self._stored_hash = data.get('auth_hash')
                     self._stored_salt = base64.b64decode(data.get('auth_salt', ''))
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning(f"Failed to load auth hash: {e}")
+                self._stored_hash = None
+                self._stored_salt = None
     def _save_auth_hash(self, password: str):
         """Save authentication hash and salt for PIN unlock."""
         config_dir = os.path.join(os.path.expanduser("~"), config.CONFIG_DIR_NAME)
         os.makedirs(config_dir, exist_ok=True)
-        auth_file = os.path.join(config_dir, "auth.json")
+        auth_file = os.path.join(config_dir, config.BIOMETRIC_AUTH_FILE)
         
         salt = os.urandom(config.SALT_SIZE)
         auth_hash = hashlib.pbkdf2_hmac(
@@ -319,7 +308,7 @@ class BiometricManager:
     def _verify_auth_password(self, password: str) -> bool:
         """Verify if the entered password matches stored hash."""
         if not self._stored_hash or not self._stored_salt:
-            return True
+            return False
         
         auth_hash = hashlib.pbkdf2_hmac(
             'sha256',
@@ -329,7 +318,7 @@ class BiometricManager:
         )
         
         stored = base64.b64decode(self._stored_hash)
-        return auth_hash == stored
+        return hmac.compare_digest(auth_hash, stored)
     
     def is_available(self) -> bool:
         """Check if biometric authentication is available."""
@@ -400,7 +389,7 @@ class BiometricManager:
         return self._authenticate_with_pin(reason)
 
     def change_pin(self) -> bool:
-        """Allow the user to change their PIN."""
+        """Allow the user to change their PIN after verifying the current PIN."""
         app = QApplication.instance()
         parent = None
 
@@ -409,6 +398,22 @@ class BiometricManager:
                 if widget.isVisible() and widget.isActiveWindow():
                     parent = widget
                     break
+
+        if self._stored_hash:
+            current_pin, ok = QInputDialog.getText(
+                parent,
+                "Verify Current PIN",
+                "Enter your current PIN:",
+                QLineEdit.Password,
+                ""
+            )
+            if not ok or not current_pin or not self._verify_auth_password(current_pin):
+                QMessageBox.warning(
+                    parent,
+                    "Authentication Failed",
+                    "Current PIN is incorrect."
+                )
+                return False
 
         new_pin, ok = QInputDialog.getText(
             parent,
@@ -437,6 +442,7 @@ class BiometricManager:
     def store_secret(self, key: str, secret: str) -> bool:
         """Store a secret protected by authentication (using DPAPI encryption on Windows)."""
         config_dir = os.path.join(os.path.expanduser("~"), config.CONFIG_DIR_NAME)
+        os.makedirs(config_dir, exist_ok=True)
         secrets_file = os.path.join(config_dir, config.BIOMETRIC_SECRETS_FILE)
         
         try:
@@ -452,7 +458,13 @@ class BiometricManager:
                 encrypted_bytes = win32crypt.CryptProtectData(secret.encode('utf-8'), "SecureVault Biometric Secret", None, None, None, 0)
                 data[key] = "DPAPI:" + base64.b64encode(encrypted_bytes).decode('utf-8')
             else:
-                data[key] = "RAW:" + base64.b64encode(secret.encode('utf-8')).decode('utf-8')
+                try:
+                    import keyring
+                    keyring.set_password(config.APP_NAME, key, secret)
+                    data[key] = "KEYRING:"
+                except Exception as ke:
+                    logger.error(f"Secure storage unavailable (no DPAPI or keyring): {ke}")
+                    return False
             
             with open(secrets_file, 'w') as f:
                 json.dump(data, f)
@@ -494,6 +506,13 @@ class BiometricManager:
                 else:
                     logger.error("DPAPI secret stored but win32crypt unavailable")
                     return None
+            elif val == "KEYRING:":
+                try:
+                    import keyring
+                    return keyring.get_password(config.APP_NAME, key)
+                except Exception as ke:
+                    logger.error(f"Failed to retrieve secret from keyring: {ke}")
+                    return None
             elif val.startswith("RAW:"):
                 return base64.b64decode(val[4:]).decode('utf-8')
             else:
@@ -514,7 +533,7 @@ class BiometricManager:
     def delete_secret(self, key: str) -> bool:
         """Delete a stored secret."""
         config_dir = os.path.join(os.path.expanduser("~"), config.CONFIG_DIR_NAME)
-        secrets_file = os.path.join(config_dir, "biometric.json")
+        secrets_file = os.path.join(config_dir, config.BIOMETRIC_SECRETS_FILE)
         
         if not os.path.exists(secrets_file):
             return True
@@ -524,6 +543,12 @@ class BiometricManager:
                 data = json.load(f)
             
             if key in data:
+                if data[key] == "KEYRING:":
+                    try:
+                        import keyring
+                        keyring.delete_password(config.APP_NAME, key)
+                    except Exception:
+                        pass
                 del data[key]
                 
                 with open(secrets_file, 'w') as f:

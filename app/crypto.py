@@ -140,7 +140,7 @@ class CryptoManager:
         """Constant-time comparison to prevent timing attacks."""
         return std_hmac.compare_digest(a, b)
     
-    def clear_bytes(self, data: bytes) -> None:
+    def clear_bytes(self, data: bytes | bytearray) -> None:
         """Attempt to clear sensitive bytes from memory."""
         if isinstance(data, bytearray):
             for i in range(len(data)):

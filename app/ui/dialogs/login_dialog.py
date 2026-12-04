@@ -295,7 +295,7 @@ class LoginDialog(QDialog):
                 QMessageBox.warning(self, "Error", "Passwords do not match.")
                 return
             res = PasswordStrengthEvaluator.evaluate(password)
-            if len(password) < config.PASSWORD_MIN_LENGTH or res["score"] < 40:
+            if len(password) < config.PASSWORD_MIN_LENGTH or res["score"] < 50:
                 QMessageBox.warning(
                     self, "Weak Password",
                     "Please choose a stronger password (at least 12 characters)."
@@ -376,5 +376,17 @@ class LoginDialog(QDialog):
                 self.return_to_start_screen.emit()
                 self.reject()
 
+    def _clear_inputs(self):
+        """Clear sensitive password text from input widgets."""
+        if hasattr(self, 'password_input'):
+            self.password_input.clear()
+        if hasattr(self, 'confirm_input'):
+            self.confirm_input.clear()
+
+    def accept(self):
+        self._clear_inputs()
+        super().accept()
+
     def reject(self):
+        self._clear_inputs()
         super().reject()

@@ -5,7 +5,7 @@ Configuration constants for the SecureVault application.
 import os
 
 # Application Metadata
-APP_VERSION = "1.5"  # Use: Current version of the application. Type: str. Range: Semantic versioning string (e.g., "1.0.0")
+APP_VERSION = "1.6"  # Use: Current version of the application. Type: str. Range: Semantic versioning string (e.g., "1.0.0")
 APP_AUTHOR = "Dipta Roy"  # Use: Author of the application. Type: str. Range: Any valid string representing the author's name.
 APP_NAME = "SecureVault Password Manager"  # Use: Full name of the application. Type: str. Range: Any valid string.
 APP_TITLE_PREFIX = f"{APP_NAME} v{APP_VERSION}"  # Use: Prefix for the application window titles, combining name and version. Type: str (f-string). Range: Derived from APP_NAME and APP_VERSION.
